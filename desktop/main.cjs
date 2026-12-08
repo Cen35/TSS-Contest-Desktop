@@ -3,7 +3,7 @@ const path=require("node:path");
 app.setPath("userData",process.argv.includes("--smoke-test")?require("node:fs").mkdtempSync(path.join(app.getPath("temp"),"tss-test-")):path.join(app.getPath("appData"),"TSS"));
 app.whenReady().then(async()=>{
   const test=process.argv.includes("--smoke-test");
-  const win=new BrowserWindow({icon:path.join(__dirname,"tss.ico"),width:1100,height:820,minWidth:390,minHeight:540,show:!test,autoHideMenuBar:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const win=new BrowserWindow({icon:path.join(__dirname,"tss.ico"),width:1100,height:820,minWidth:390,minHeight:540,show:!test,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.cjs"),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   win.webContents.setWindowOpenHandler(({url})=>{
     if(/^https?:\/\//i.test(url))shell.openExternal(url);
     return {action:"deny"};

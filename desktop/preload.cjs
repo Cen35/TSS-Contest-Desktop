@@ -1,0 +1,13 @@
+const {ipcRenderer}=require('electron')
+window.addEventListener('DOMContentLoaded',()=>{
+ const key='tss.guide.v1'
+ function guide(){
+ const d=document.createElement('dialog')
+ d.style.cssText='margin:auto;width:min(430px,90vw);padding:32px;border:0;border-radius:22px;color:#182033;box-shadow:0 18px 80px #15234533;font:15px/1.8 Microsoft YaHei'
+ d.innerHTML='<form method="dialog"><h2 style="font-size:24px;margin-bottom:18px">欢迎使用 TSS</h2><b>01　创建比赛</b><p>在首页添加比赛。本机比赛保存在这台电脑上</p><br><b>02　导入赛事文件</b><p>使用 AI 前先在「我的」登录并绑定个人 DeepSeek Key，再创建云端比赛。打开文件管理，导入规则并核对解析草稿</p><br><b>03　跟进任务</b><p>应用草稿后，在任务页勾选进度，在计分点和注意页核对规则</p><button style="margin-top:24px;background:#06c;color:white;border-radius:12px;padding:9px 24px">知道了</button></form>'
+ document.body.append(d);d.onclose=()=>{d.remove();localStorage.setItem(key,'1')};d.showModal()
+ }
+ if(!localStorage.getItem(key))guide()
+ const help=document.createElement('button');help.textContent='使用指南';help.style.cssText='color:#06c;font-size:14px;padding:8px';help.onclick=guide
+ const timer=setInterval(()=>{const h=document.querySelector('.tss-header');if(h){clearInterval(timer);h.append(help)}},250)
+})
