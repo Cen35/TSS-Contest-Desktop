@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.sign/
+.env*
+*.p12
+*.jks
+*.p7b
+*.sqlite
