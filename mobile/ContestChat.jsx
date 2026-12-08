@@ -1,3 +1,4 @@
+import {requestAI} from "./requestAI.mjs";
 import {reviewSources} from "./scheduleReview.mjs";
 import {chatReply} from "./chatReply.mjs";
 import {classifyRule} from "./classifyRule.mjs";
@@ -57,7 +58,7 @@ export default function ContestChat({context,docs,apply,go}){
       const request={action:"review",question:text.trim(),sources:corpus,images,schedule:docs.flatMap(d=>d.items.filter(i=>i.category==="赛程节点").map(i=>({topic:i.topic,quote:i.quote,source:i.source||d.source,page:i.page}))),applied:docs.flatMap(d=>d.items.map(i=>i.quote)),history:turns.slice(-12).map(t=>({question:t.question,answer:t.answer}))};
       const last=turns.at(-1);
       const accept=last?.items?.length&&!files.length&&/^(?:好的?[，, ]*)?(?:那(?:你|就)?|你)?(?:直接)?(?:应用|采用|保存)(?:刚才的建议|以上建议|到本场比赛|到当前比赛)?[。！!吧去]*$/.test(text.trim());
-      const {data,error}=accept?{data:{answer:"按上一条建议处理。",items:last.items,apply:true}}:await chatReply(request,body=>cloud.functions.invoke("parse-document",{body}),setProgress);
+      const {data,error}=accept?{data:{answer:"按上一条建议处理。",items:last.items,apply:true}}:await chatReply(request,body=>requestAI(cloud,{body}),setProgress);
       if(error){let body;try{body=await error.context.json()}catch{}throw new Error(body?.message||"请部署支持赛事对话的新版 parse-document 函数。")}
       if(typeof data?.answer!=="string")throw new Error("解析服务未返回对话结果。");
       const record={id:crypto.randomUUID(),question:text.trim(),names:files.map(f=>f.name),sources,answer:data.answer,items:(data.items||[]).map(item=>classifyRule(item))};

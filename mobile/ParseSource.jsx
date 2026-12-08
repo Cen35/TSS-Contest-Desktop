@@ -1,3 +1,4 @@
+import {requestAI} from "./requestAI.mjs";
 import DraftEditor from "./DraftEditor.jsx";
 import {fix_ocr_errors} from "./supabase/functions/parse-document/fixOcr.mjs";
 import {cleanMarkdown} from "./supabase/functions/parse-document/cleanMarkdown.mjs";
@@ -26,7 +27,7 @@ function batches(pages){
 async function extract(file){
   const form=new FormData();
   form.append("file",file,file.name);form.append("batch","1");
-  const {data,error}=await cloud.functions.invoke("parse-document",{body:form});
+  const {data,error}=await requestAI(cloud,{body:form});
   if(error){
     let detail;try{detail=await error.context.json()}catch{}
     throw new Error(detail?.message||"无法连接解析服务，请检查函数部署和网络。");
@@ -116,7 +117,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         }
       }
       
-      await remember({items,unverified,pages});setMessage("");
+      if(!items.length){partial.current.clear();throw Error("未找到可核对的条目，请检查原文清晰度或更换文件重试。已有草稿保持不变")} await remember({items,unverified,pages});setMessage("已生成 "+items.length+" 条草稿，请核对后应用");
     });
   }
   async function reviewMissing(){
@@ -128,7 +129,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         setMessage("正在复核遗漏 "+(index+1)+" / "+chunks.length);
         const sources=chunk.map(p=>({...p,source:name}));
         const applied=result.items.filter(item=>chunk.some(p=>p.page===item.page&&p.text.includes(item.quote))).map(i=>({category:i.category,phase:i.phase,topic:i.topic,quote:i.quote}));
-        const {data,error}=await cloud.functions.invoke("parse-document",{body:{
+        const {data,error}=await requestAI(cloud,{body:{
           action:"review",sources,applied,question:"逐段对照本批原件和首轮条目，特别检查未提取的条件、括号、例外、评分表每个维度和等级。仅返回遗漏的有据条目，补充完整连续引文与所属分类、阶段、主题。"
         }});
         if(error){let detail;try{detail=await error.context.json()}catch{}throw new Error(detail?.message||"复核失败，请重试。")}
