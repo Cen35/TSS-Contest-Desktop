@@ -82,7 +82,7 @@ export function AppliedPages({context,name,tab,go,apply}){
         if(error)throw error;
       }
       else localStorage.setItem(checkKey,JSON.stringify([...next]));
-      setChecks(next);setError("");
+      setChecks(next);setError("");window.dispatchEvent(new CustomEvent("tss-feedback",{detail:next.size>checks.size?"已标记完成":"已恢复为待办"}));
     }catch(e){setError(e.message)}finally{setPending(false)}
   }
   const rows=new Map();
@@ -141,7 +141,7 @@ export function AppliedPages({context,name,tab,go,apply}){
   return <div className="wide mx-auto w-full max-w-4xl p-4 md:p-10">
     {error&&<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>重新读取</button></p>}
     {tab===0?<><article className="rounded-2xl bg-white p-5 text-gray-900"><h1 className="text-2xl font-bold">{name}</h1><button onClick={()=>go(5)}>赛事百科 →</button></article>
-    <section><h2>总进度 · {done} / {taskRows.length}</h2><progress max={taskRows.length||1} value={done}/></section>
+    {taskRows.length>0?<section><h2>总进度 · {done} / {taskRows.length}</h2><progress max={taskRows.length} value={done}/></section>:<p>应用含任务的赛事资料后，这里会显示完成进度</p>}
     {signup?<section><h2>距离{signup.title}截止</h2>
       <strong className="text-5xl text-blue-700">{(signup.registrationEnd-today)/86400000}</strong> 天
       <label className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-[15px]"><input type="checkbox" className="h-5 w-5 accent-blue-600" checked={false} disabled={pending} onChange={()=>toggle(signup.actions.flatMap(r=>r.memberIds||[id(r)]),true)}/>我已报名</label>

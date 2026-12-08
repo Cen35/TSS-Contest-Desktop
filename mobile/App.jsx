@@ -307,10 +307,12 @@ function App({user}){
  const archiveId=contest.deviceId||contest.id;
  const cloudContest=Boolean(user&&!contest.deviceId);
  const demo=archiveId===firstContest.id;
+ const [feedback,notify]=useState("");
+ React.useEffect(()=>{let timer;function show(e){notify(e.detail);clearTimeout(timer);timer=setTimeout(()=>notify(""),2800)}window.addEventListener("tss-feedback",show);return()=>{clearTimeout(timer);window.removeEventListener("tss-feedback",show)}},[]);
  const [rulesVersion,setRulesVersion]=useState(0);
  async function apply(sourceId,doc){
    await applyRules({id:archiveId,owner:cloudContest?user.id:null},sourceId,doc);
-   setRulesVersion(v=>v+1);go(0);
+   setRulesVersion(v=>v+1);go(0);window.dispatchEvent(new CustomEvent("tss-feedback",{detail:"规则已保存，正在刷新比赛"}));
  }
  function choose(id,added){
    if(user){
@@ -347,7 +349,7 @@ function App({user}){
  function toggle(id){const next={...done,[id]:!done[id]};setDone(next);try{localStorage.setItem("sc17.materials",JSON.stringify(next))}catch{}}
  const completed=groups.flatMap(([,items])=>items).filter(x=>done[x]).length;
  return <div className="shell">
- <header className="tss-header flex shrink-0 items-center gap-2 whitespace-nowrap px-4 md:gap-4">
+ {feedback&&<div role="status" style={{position:"fixed",top:72,left:"50%",transform:"translateX(-50%)",background:"#18324a",color:"white",padding:"10px 18px",borderRadius:14,zIndex:9999,pointerEvents:"none"}}>{feedback}</div>}<header className="tss-header flex shrink-0 items-center gap-2 whitespace-nowrap px-4 md:gap-4">
    <span className="brand shrink-0" aria-label="TSS"><Flag size={18}/><span className="hidden md:inline">TSS</span></span>
    <div className="flex min-w-0 flex-1 items-center md:justify-end">
      {(!restoring||cloudError)&&catalog.all.length>0&&<ContestPicker all={catalog.all} current={contest} choose={choose}/>}
