@@ -11,3 +11,13 @@ window.addEventListener('DOMContentLoaded',()=>{
  const help=document.createElement('button');help.textContent='使用指南';help.style.cssText='color:#06c;font-size:14px;padding:8px';help.onclick=guide
  const timer=setInterval(()=>{const h=document.querySelector('.tss-header');if(h){clearInterval(timer);h.append(help)}},250)
 })
+const saved=ipcRenderer.sendSync('workspace',null)||[]
+for(const {storage_key:k,payload:v} of saved)if(localStorage.getItem(k)===null)localStorage.setItem(k,v)
+const cache=new Map()
+setInterval(()=>{
+ const keys=Object.keys(localStorage).filter(k=>k==='contest.catalog'||k.startsWith('tss.applied.')||k.startsWith('tss.workspace.checks.'))
+ for(const k of new Set([...keys,...cache.keys()])){
+ const v=localStorage.getItem(k)
+ if(cache.get(k)!==v&&ipcRenderer.sendSync('workspace',k,v))cache.set(k,v)
+ }
+},500)
