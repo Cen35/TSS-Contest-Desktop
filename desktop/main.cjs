@@ -5,15 +5,15 @@ app.whenReady().then(async()=>{
 const db=new (require('node:sqlite').DatabaseSync)(path.join(app.getPath('userData'),'workspace.sqlite'))
 const tables=['contests','rules','progress']
 for(const t of tables)db.exec('CREATE TABLE IF NOT EXISTS '+t+' (storage_key TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+const write=require('./relational.cjs')(db)
 require('electron').ipcMain.on('workspace',(e,k,v)=>{
  e.returnValue=null
  if(e.senderFrame!==e.sender.mainFrame||!e.senderFrame.url.startsWith('file:'))return
  if(k===null){e.returnValue=tables.flatMap(t=>db.prepare('SELECT * FROM '+t).all());return}
  const t=k==='contest.catalog'?'contests':k.startsWith('tss.applied.')?'rules':k.startsWith('tss.workspace.checks.')?'progress':null
  if(!t)return
- if(v===null)db.prepare('DELETE FROM '+t+' WHERE storage_key=?').run(k)
- else db.prepare('INSERT OR REPLACE INTO '+t+' VALUES (?,?)').run(k,v)
- e.returnValue=true
+ try{write(t,k,v);e.returnValue=true}catch{e.returnValue=false}
+
 })
 
   const test=process.argv.includes("--smoke-test");
