@@ -2,6 +2,20 @@ const {app,BrowserWindow,shell}=require("electron");
 const path=require("node:path");
 app.setPath("userData",process.argv.includes("--smoke-test")?require("node:fs").mkdtempSync(path.join(app.getPath("temp"),"tss-test-")):path.join(app.getPath("appData"),"TSS"));
 app.whenReady().then(async()=>{
+const db=new (require('node:sqlite').DatabaseSync)(path.join(app.getPath('userData'),'workspace.sqlite'))
+const tables=['contests','rules','progress']
+for(const t of tables)db.exec('CREATE TABLE IF NOT EXISTS '+t+' (storage_key TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+require('electron').ipcMain.on('workspace',(e,k,v)=>{
+ e.returnValue=null
+ if(e.senderFrame!==e.sender.mainFrame||!e.senderFrame.url.startsWith('file:'))return
+ if(k===null){e.returnValue=tables.flatMap(t=>db.prepare('SELECT * FROM '+t).all());return}
+ const t=k==='contest.catalog'?'contests':k.startsWith('tss.applied.')?'rules':k.startsWith('tss.workspace.checks.')?'progress':null
+ if(!t)return
+ if(v===null)db.prepare('DELETE FROM '+t+' WHERE storage_key=?').run(k)
+ else db.prepare('INSERT OR REPLACE INTO '+t+' VALUES (?,?)').run(k,v)
+ e.returnValue=true
+})
+
   const test=process.argv.includes("--smoke-test");
   const win=new BrowserWindow({icon:path.join(__dirname,"tss.ico"),width:1100,height:820,minWidth:390,minHeight:540,show:!test,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.cjs"),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   win.webContents.setWindowOpenHandler(({url})=>{
@@ -19,7 +33,7 @@ app.whenReady().then(async()=>{
       localStorage.setItem("tss.smoke","ok");
       const valid=localStorage.getItem("tss.smoke")==="ok";
       localStorage.removeItem("tss.smoke");
-      return valid && document.body.innerText.includes("添加第一场比赛") && !document.body.innerText.includes("三创赛") && document.body.innerText.includes("任务");
+      return valid && !!document.querySelector("dialog[open]") && document.body.innerText.includes("添加第一场比赛") && !document.body.innerText.includes("三创赛") && document.body.innerText.includes("任务");
     })()`);
     if(process.env.TSS_PREVIEW)require("fs").writeFileSync(process.env.TSS_PREVIEW,(await win.webContents.capturePage()).toPNG());
     app.exit(ok?0:2);

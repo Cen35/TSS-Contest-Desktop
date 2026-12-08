@@ -21,3 +21,4 @@ setInterval(()=>{
  if(cache.get(k)!==v&&ipcRenderer.sendSync('workspace',k,v))cache.set(k,v)
  }
 },500)
+window.addEventListener('offline',()=>{const b=document.createElement('div');b.textContent='网络已断开，请恢复连接后重试云端操作';b.style.cssText='position:fixed;bottom:25px;left:20%;background:#202632;color:white;padding:12px 20px;border-radius:12px;z-index:9999';document.body.append(b);setTimeout(()=>b.remove(),6000)})
