@@ -1,0 +1,28 @@
+const {app,BrowserWindow,shell}=require("electron");
+const path=require("node:path");
+app.setPath("userData",process.argv.includes("--smoke-test")?require("node:fs").mkdtempSync(path.join(app.getPath("temp"),"tss-test-")):path.join(app.getPath("appData"),"TSS"));
+app.whenReady().then(async()=>{
+  const test=process.argv.includes("--smoke-test");
+  const win=new BrowserWindow({icon:path.join(__dirname,"tss.ico"),width:1100,height:820,minWidth:390,minHeight:540,show:!test,autoHideMenuBar:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  win.webContents.setWindowOpenHandler(({url})=>{
+    if(/^https?:\/\//i.test(url))shell.openExternal(url);
+    return {action:"deny"};
+  });
+  win.webContents.on("will-navigate",(event,url)=>{
+    event.preventDefault();
+    if(/^https?:\/\//i.test(url))shell.openExternal(url);
+  });
+  await win.loadFile("index.html");
+  if(test){
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    const ok=await win.webContents.executeJavaScript(`(()=>{
+      localStorage.setItem("tss.smoke","ok");
+      const valid=localStorage.getItem("tss.smoke")==="ok";
+      localStorage.removeItem("tss.smoke");
+      return valid && document.body.innerText.includes("添加第一场比赛") && !document.body.innerText.includes("三创赛") && document.body.innerText.includes("任务");
+    })()`);
+    if(process.env.TSS_PREVIEW)require("fs").writeFileSync(process.env.TSS_PREVIEW,(await win.webContents.capturePage()).toPNG());
+    app.exit(ok?0:2);
+  }
+}).catch(()=>app.exit(3));
+app.on("window-all-closed",()=>app.quit());

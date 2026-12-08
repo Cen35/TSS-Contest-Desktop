@@ -1,0 +1,43 @@
+{
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "name": "tss-contest",
+  "version": "1.1.0",
+  "productName": "TSS",
+  "main": "main.cjs",
+  "author": "TSS",
+  "description": "智能竞赛管理系统",
+  "scripts": {
+    "dist": "node prepare.cjs && electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.guicheng.contest",
+    "files": [
+      "main.cjs",
+      "index.html",
+      "tss.ico"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "signAndEditExecutable": false,
+      "icon": "tss.ico"
+    },
+    "portable": {
+      "artifactName": "TSS.exe"
+    },
+    "nsis": {
+      "artifactName": "TSS-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "tss.ico",
+      "uninstallerIcon": "tss.ico"
+    },
+    "afterPack": "./icon.cjs",
+    "compression": "store"
+  }
+}

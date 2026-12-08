@@ -1,0 +1,206 @@
+import DraftEditor from "./DraftEditor.jsx";
+import {fix_ocr_errors} from "./supabase/functions/parse-document/fixOcr.mjs";
+import {cleanMarkdown} from "./supabase/functions/parse-document/cleanMarkdown.mjs";
+import {scoreFields} from "./supabase/functions/parse-document/scoreFields.mjs";
+import {toMarkdown as slides} from "@mdgate/pptx";
+import {toMarkdown as sheet} from "@mdgate/xlsx";
+import {readImageText} from "./readImageText.mjs";
+import {classifyRule} from "./classifyRule.mjs";
+import React,{useState,useRef,useEffect} from "react";
+import {createPortal} from "react-dom";
+import {cloud} from "./Cloud.jsx";
+import {convertPdf,markdownFile} from "./pdfMarkdown.mjs";
+
+import {wordMarkdown} from "./wordMarkdown.mjs";
+
+function batches(pages){
+  const result=[];
+  let current=[],length=0;
+  for(const page of pages){
+    if(current.length&&length+page.text.length>4500){result.push(current);current=[];length=0}
+    current.push(page);length+=page.text.length;
+  }
+  if(current.length)result.push(current);
+  return result;
+}
+async function extract(file){
+  const form=new FormData();
+  form.append("file",file,file.name);form.append("batch","1");
+  const {data,error}=await cloud.functions.invoke("parse-document",{body:form});
+  if(error){
+    let detail;try{detail=await error.context.json()}catch{}
+    throw new Error(detail?.message||"无法连接解析服务，请检查函数部署和网络。");
+  }
+  if(!Array.isArray(data?.items))throw new Error("解析服务没有返回条目。");
+  return data;
+}
+export default function ParseSource({name,read,save,apply,initialResult,loadResult,persistResult}){
+  const [busy,setBusy]=useState(false),[result,setResult]=useState(initialResult||null),[message,setMessage]=useState("");
+  const dialog=useRef(null),trigger=useRef(null),running=useRef(false),cache=useRef(null),partial=useRef(new Map());
+  const reviewPage=useRef(null);
+  const [restoring,setRestoring]=useState(Boolean(loadResult));
+  useEffect(()=>{
+    if(!loadResult)return;
+    let active=true;
+    loadResult().then(saved=>{if(active)setResult(saved)}).catch(()=>{if(active)setMessage("读取上次解析失败，请重新打开文件管理重试。")}).finally(()=>{if(active)setRestoring(false)});
+    return ()=>{active=false};
+  },[]);
+  async function remember(value){
+    await persistResult(value);
+    setResult(value);
+  }
+  const pdf=/\.pdf$/i.test(name);
+  const word=/\.docx$/i.test(name);
+  async function getPages(){
+    if(!cache.current && word){
+      const text=await wordMarkdown(await read());
+      cache.current=text.split(/\r?\n\s*\r?\n/).map(text=>({page:null,text}));
+    }
+    if(!cache.current)cache.current=await convertPdf(await read(),(n,total)=>setMessage("正在转换第 "+n+" / "+total+" 页"));
+    return cache.current;
+  }
+  async function run(action){
+    if(running.current)return;
+    running.current=true;setBusy(true);setMessage("");
+    try{await action();return true}catch(e){setMessage(e.message||"操作失败，请重试。");return false}finally{running.current=false;setBusy(false)}
+  }
+  async function parse(){
+    dialog.current.close();
+    await run(async()=>{
+      partial.current.clear();
+      const {data:{session}}=await cloud.auth.getSession();
+      if(!session)throw new Error("请先登录 TSS 并绑定个人 Key。");
+      const file=await read();
+      let pages;
+      if(pdf||word)pages=await getPages();
+      else if(/^image\//i.test(file.type)||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?|avif)$/i.test(name)){
+        if(!window.tssWord?.startImageRecognition)throw new Error("请在 TSS 手机版使用图片文字识别。");
+        setMessage("正在识别图片文字…");
+        const encoded=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(",")[1]);
+          reader.onerror=()=>reject(new Error("读取图片失败。"));
+          reader.readAsDataURL(file);
+        });
+        const text=await readImageText(window.tssWord,encoded);
+        pages=[{page:1,text}];
+      }else{
+        let text;
+        if(/\.(pptx|xlsx)$/i.test(name)){
+          const convert=/\.pptx$/i.test(name)?slides:sheet;
+          text=await convert(new Uint8Array(await file.arrayBuffer()));
+        }else if(/^text\//i.test(file.type)||/\.(md|markdown|txt|csv|tsv|json|log|xml)$/i.test(name))text=await file.text();
+        else throw new Error("此文件暂无法读取。可上传图片、PDF、DOCX、PPTX、XLSX 或文本文件。");
+        pages=text.split(/\r?\n\s*\r?\n/).filter(Boolean).map(text=>({page:null,text}));
+      }
+      pages=pages.map(p=>({...p,text:fix_ocr_errors(cleanMarkdown(p.text))}));
+      const missing=pages.filter(p=>!p.text.trim()).map(p=>p.page);
+      if(missing.length)throw new Error("第 "+missing.join("、")+" 页没有可读文字，请先 OCR。");
+      const chunks=batches(pages);
+      if(!chunks.length)throw new Error("没有读取到正文。");
+      const items=[];let unverified=0;
+      for(const [index,chunk] of chunks.entries()){
+        setMessage("正在核对第 "+(index+1)+" / "+chunks.length+" 批");
+        let data=partial.current.get(index);
+        if(!data){
+          const content=chunk.map(p=>p.page?"## 原件第 "+p.page+" 页\n\n"+p.text:p.text).join("\n\n");
+          data=await extract(new File([content],name+".md",{type:"text/markdown"}));
+          partial.current.set(index,data);
+        }
+        unverified+=data.unverified||0;
+        for(const original of data.items){
+          const item=classifyRule(original);
+          const matches=chunk.filter(p=>p.text.includes(item.quote));
+          if(!matches.length){unverified++;continue}
+          for(const p of matches){if(!items.some(i=>i.quote===item.quote&&i.page===p.page&&i.category===item.category&&JSON.stringify(scoreFields(i))===JSON.stringify(scoreFields(item))))items.push({...item,page:p.page})}
+        }
+      }
+      
+      await remember({items,unverified,pages});setMessage("");
+    });
+  }
+  async function reviewMissing(){
+    await run(async()=>{
+      const chunks=batches(result.pages.map(p=>({...p,text:fix_ocr_errors(cleanMarkdown(p.text))})));
+      let previous=result;
+      for(let index=result.reviewed||0;index<chunks.length;index++){
+        const chunk=chunks[index];
+        setMessage("正在复核遗漏 "+(index+1)+" / "+chunks.length);
+        const sources=chunk.map(p=>({...p,source:name}));
+        const applied=result.items.filter(item=>chunk.some(p=>p.page===item.page&&p.text.includes(item.quote))).map(i=>({category:i.category,phase:i.phase,topic:i.topic,quote:i.quote}));
+        const {data,error}=await cloud.functions.invoke("parse-document",{body:{
+          action:"review",sources,applied,question:"逐段对照本批原件和首轮条目，特别检查未提取的条件、括号、例外、评分表每个维度和等级。仅返回遗漏的有据条目，补充完整连续引文与所属分类、阶段、主题。"
+        }});
+        if(error){let detail;try{detail=await error.context.json()}catch{}throw new Error(detail?.message||"复核失败，请重试。")}
+        if(!Array.isArray(data?.items))throw new Error("解析服务未返回复核条目。");
+        {
+          const items=[...previous.items];
+          for(const original of data.items){
+          const item=classifyRule(original);
+            if(item.source!==name||typeof item.quote!=="string"||!item.quote.trim()||!sources.some(p=>p.page===item.page&&p.text.includes(item.quote)))continue;
+            if(!items.some(i=>i.category===item.category&&i.page===item.page&&i.quote===item.quote&&JSON.stringify(scoreFields(i))===JSON.stringify(scoreFields(item))))items.push(item);
+          }
+          previous={...previous,items,reviewed:index+1,added:(previous.added||0)+items.length-previous.items.length,reviewComplete:index+1===chunks.length};
+          await remember(previous);
+        }
+      }
+      setMessage("本轮复核已结束，请展开条目核对分类和原文。");
+    });
+  }
+  return <div className="parse-control"><button type="button" ref={trigger} disabled={busy||restoring} onClick={()=>dialog.current.showModal()}>AI 解析</button>
+    {(pdf||word)&&<button type="button" disabled={busy} onClick={()=>run(async()=>{const pages=await getPages();await save(markdownFile(name,pages),"conversion");setMessage("Markdown 已保存到赛事源文件。")})}>转 Markdown</button>}
+    {createPortal(<dialog ref={dialog} aria-label="确认解析文件" className="tss-parse-dialog" onClose={()=>trigger.current?.focus()}>
+      <h2>解析这份文件？</h2><p>{name}</p><p>将分批发送给 DeepSeek，费用由你绑定的 Key 承担。</p>
+      <div><button type="button" autoFocus onClick={()=>dialog.current.close()}>取消</button><button type="button" onClick={parse}>开始解析</button></div>
+    </dialog>,document.body)}
+    {result&&<><button type="button" onClick={()=>reviewPage.current.showModal()}>核对解析草稿（{result.items.length}）</button>
+    {createPortal(<dialog className="review-page font-sans" ref={reviewPage} aria-label="核对解析草稿" onCancel={e=>{if(busy)e.preventDefault()}}>
+      <div className="review-layout">
+        <div className="review-heading"><button type="button" disabled={busy} onClick={()=>reviewPage.current.close()}>‹ 返回</button><h2>核对解析草稿</h2><p>{name}</p></div>
+        <div className="review-scroll"><DraftEditor items={result.items} busy={busy} save={items=>run(()=>remember({...result,items,manuallyReviewed:true}))}/>
+          <div className="review-meta">{result.unverified>0&&<p>{result.unverified} 条未通过原文核对。</p>}
+          {result.reviewComplete?<p>已复核全部批次，新增 {result.added||0} 条。</p>:<button disabled={busy} onClick={reviewMissing}>{result.reviewed?"继续复核遗漏":"逐批复核遗漏"}（使用个人 Key）</button>}</div>
+        </div>
+        <footer className="review-actions">{message&&<small role="status">{message}</small>}<div>
+          <button disabled={busy} onClick={()=>run(async()=>{await save(new File([JSON.stringify({source:name,...result},null,2)],name+".解析.json",{type:"application/json"}));setMessage("已保存解析文件。")})}>保存解析文件</button>
+          {apply&&<button disabled={busy||(!result.items.length&&!result.manuallyReviewed)} onClick={()=>run(async()=>{await apply({source:name,...result});setMessage("已应用到本场比赛。")})}>应用到本场比赛</button>}
+        </div></footer>
+      </div>
+    </dialog>,document.body)}</>}
+    {message&&<small role="status">{message}</small>}</div>
+}
+export function SavedRules({read,apply,name}){
+  const [message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+  if(!apply||!name.endsWith(".解析.json"))return null;
+  return <div><button type="button" disabled={busy} onClick={async()=>{
+    setBusy(true);try{
+      const doc=JSON.parse(await (await read()).text());
+      if(typeof doc.source!=="string"||!Array.isArray(doc.items)||!doc.items.length||doc.items.some(i=>!i||typeof i.category!=="string"||typeof i.quote!=="string"))throw new Error("无法读取已保存的解析条目。");
+      await apply(doc);
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }}>应用已存解析</button><small role="status">{message}</small></div>
+}
+export async function groupConvertedFiles(rows, sourceGroup, outputGroup, nameOf, read) {
+  const inputs = rows.filter(row => row.group === sourceGroup && /\.(pdf|docx)$/i.test(nameOf(row)));
+  for (const row of rows) {
+    const name = nameOf(row);
+    if (row.group !== outputGroup || !/\.md$/i.test(name)) continue;
+    const matches = inputs.filter(input => nameOf(input).replace(/\.(pdf|docx)$/i, ".md") === name);
+    if (!matches.length) continue;
+    try {
+      const text = await (await read(row)).text();
+      for (const input of matches) {
+        const original = await read(input);
+        const pages = /\.pdf$/i.test(nameOf(input))
+          ? await convertPdf(original)
+          : (await wordMarkdown(original)).split(/\r?\n\s*\r?\n/).map(text => ({page:null,text}));
+        if (await markdownFile(nameOf(input), pages).text() === text) {
+          row.group = sourceGroup;
+          break;
+        }
+      }
+    } catch { /* Keep the uploaded work in place if its origin cannot be verified. */ }
+  }
+  return rows;
+}
+
