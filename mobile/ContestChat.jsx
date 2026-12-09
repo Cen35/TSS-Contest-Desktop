@@ -42,7 +42,7 @@ export default function ContestChat({context,docs,apply,go}){
     setBusy(true);setNotice("");
     try{
       const {data:{session}}=await cloud.auth.getSession();
-      if(!session)throw new Error("请在「我的」登录并绑定个人 Key。");
+      if(!session)throw new Error("请在「我的」登录。");
       const sources=[],images=[];
       for(const file of files){
         if(/\.(png|jpe?g|webp)$/i.test(file.name)){

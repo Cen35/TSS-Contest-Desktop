@@ -70,7 +70,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
     await run(async()=>{
       partial.current.clear();
       const {data:{session}}=await cloud.auth.getSession();
-      if(!session)throw new Error("请先登录 TSS 并绑定个人 Key。");
+      if(!session)throw new Error("请先登录 TSS 。");
       const file=await read();
       let pages;
       if(pdf||word)pages=await getPages();
@@ -151,7 +151,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
   return <div className="parse-control"><button type="button" ref={trigger} disabled={busy||restoring} onClick={()=>dialog.current.showModal()}>AI 解析</button>
     {(pdf||word)&&<button type="button" disabled={busy} onClick={()=>run(async()=>{const pages=await getPages();await save(markdownFile(name,pages),"conversion");setMessage("Markdown 已保存到赛事源文件。")})}>转 Markdown</button>}
     {createPortal(<dialog ref={dialog} aria-label="确认解析文件" className="tss-parse-dialog" onClose={()=>trigger.current?.focus()}>
-      <h2>解析这份文件？</h2><p>{name}</p><p>将分批发送给 DeepSeek，费用由你绑定的 Key 承担。</p>
+      <h2>解析这份文件？</h2><p>{name}</p><p>将分批发送给 DeepSeek，已绑定时使用个人 Key 计费，否则使用体验额度。每批消耗一次，失败也可能计次。</p>
       <div><button type="button" autoFocus onClick={()=>dialog.current.close()}>取消</button><button type="button" onClick={parse}>开始解析</button></div>
     </dialog>,document.body)}
     {result&&<><button type="button" onClick={()=>reviewPage.current.showModal()}>核对解析草稿（{result.items.length}）</button>
