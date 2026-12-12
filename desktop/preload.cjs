@@ -13,14 +13,15 @@ window.addEventListener('DOMContentLoaded',()=>{
 })
 const saved=ipcRenderer.sendSync('workspace',null)||[]
 for(const {storage_key:k,payload:v} of saved)if(localStorage.getItem(k)===null)localStorage.setItem(k,v)
-let warned=false;const cache=new Map()
+let warning=null;const cache=new Map()
 function flush(){
- const keys=Object.keys(localStorage).filter(k=>k==='contest.catalog'||k.startsWith('tss.applied.')||k.startsWith('tss.workspace.checks.'))
+ let failed=false; const keys=Object.keys(localStorage).filter(k=>k==='contest.catalog'||k.startsWith('tss.applied.')||k.startsWith('tss.workspace.checks.'))
  keys.sort((a,b)=>Number(b==="contest.catalog")-Number(a==="contest.catalog"))
  for(const k of new Set([...keys,...cache.keys()])){
  const v=localStorage.getItem(k)
- if(cache.get(k)!==v){if(ipcRenderer.sendSync("workspace",k,v))cache.set(k,v);else if(!warned&&document.body){warned=true;const msg=document.createElement("p");msg.setAttribute("role","alert");msg.style.cssText="position:fixed;top:0;background:#fff3cd;padding:12px;z-index:9999";msg.textContent="本机数据库备份失败，请检查磁盘空间后重启";document.body.append(msg)}}
+ if(cache.get(k)!==v){if(ipcRenderer.sendSync("workspace",k,v))cache.set(k,v);else {failed=true;if(!warning&&document.body){const msg=document.createElement("p");msg.setAttribute("role","alert");msg.style.cssText="position:fixed;top:0;background:#fff3cd;padding:12px;z-index:9999";msg.textContent="本机备份未获确认，正在重试";document.body.append(msg);warning=msg}}}
  }
+ if(!failed&&warning){warning.remove();warning=null}
 }
 setInterval(flush,500);window.addEventListener("pagehide",flush)
 window.addEventListener('offline',()=>{const b=document.createElement('div');b.textContent='网络已断开，请恢复连接后重试云端操作';b.style.cssText='position:fixed;bottom:25px;left:20%;background:#202632;color:white;padding:12px 20px;border-radius:12px;z-index:9999';document.body.append(b);setTimeout(()=>b.remove(),6000)})
