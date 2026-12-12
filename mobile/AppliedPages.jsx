@@ -137,7 +137,18 @@ export function AppliedPages({context,name,tab,go,apply}){
     return delta>=0?[{r,delta}]:[];
   }).sort((a,b)=>a.delta-b.delta);
   if(tab===6&&docs)return <ContestChat context={context} docs={docs} apply={async(sourceId,doc)=>{await applyRules(context,sourceId,doc);const stored=(await readRules(context)).map(normalizeDocument);const saved=stored.find(d=>d.sourceId===sourceId);if(!saved||!doc.items.every(i=>saved.items.some(r=>r.category===i.category&&r.quote===i.quote&&r.topic===(i.topic||""))))throw new Error("保存后未能核实修改，请刷新本场比赛后重试。");setDocs(stored)}} go={go}/>;
+  if(docs && !error && !all.length && [1,2,3].includes(tab)){
+    const heading={1:"任务",2:"评分细则",3:"注意事项"}[tab];
+    const message={1:"暂无赛程节点和执行任务",2:"暂无计分规则",3:"暂无注意事项"}[tab];
+    return <div className="contest-start">{tab===1&&<h1>{heading}</h1>}<section><h2>{message}</h2><p>导入本场比赛的资料，核对并应用解析草稿后即可查看</p><button className="import-action" onClick={()=>go(4)}>前往文件管理</button></section></div>;
+  }
   if(tab===1)return <AppliedWorkbench name={name} all={all} checks={checks} id={id} toggle={toggle} pending={pending} refs={refs} loaded={!!docs} error={error} retry={()=>setRetry(n=>n+1)} go={go}/>;
+  if(tab===0 && docs && !error && !all.length)return <div className="contest-start">
+    <header><h1>{name}</h1><button onClick={()=>go(5)}>赛事百科 ›</button></header>
+    <section><h2>添加赛事资料</h2><p>导入竞赛通知或规则，核对解析结果后，就能在这里跟进任务和截止日期</p>
+    <button className="import-action" onClick={()=>go(4)}>前往文件管理</button></section>
+    <nav aria-label="比赛工具"><button onClick={()=>go(1)}>任务工作台 ›</button><button onClick={()=>go(6)}>赛事 AI 对话 ›</button></nav>
+  </div>;
   return <div className="wide mx-auto w-full max-w-4xl p-4 md:p-10">
     {error&&<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>重新读取</button></p>}
     {tab===0?<><article className="rounded-2xl bg-white p-5 text-gray-900"><h1 className="text-2xl font-bold">{name}</h1><button onClick={()=>go(5)}>赛事百科 →</button></article>

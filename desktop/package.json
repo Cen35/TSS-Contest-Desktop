@@ -4,7 +4,7 @@
     "electron-builder": "^26.18.0"
   },
   "name": "tss-contest",
-  "version": "1.3.0",
+  "version": "1.3.4",
   "productName": "TSS",
   "main": "main.cjs",
   "author": "TSS",
