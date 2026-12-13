@@ -282,3 +282,14 @@ dialog.draft-sheet textarea:focus-visible{outline:2px solid #91baff;outline-offs
  .shell>main h1{font-size:var(--page-title-size)!important;font-weight:700!important;line-height:1.3!important;letter-spacing:0}
  .shell>main .contest-start section h2{font-size:var(--card-title-size);font-weight:650;line-height:1.4}
 }
+.notice-line{padding:14px 0;line-height:1.75;overflow-wrap:anywhere}
+.notice-line+.notice-line{border-top:1px solid #e6e9ee}
+.notice-line small{display:block;color:#64748b;margin-top:5px}
+@media(min-width:768px){
+ .shell>main .contest-overview{display:grid;gap:20px}
+ .contest-overview>section,.contest-overview>p{margin:0;padding:24px;background:white;border:0;border-radius:16px}
+ .contest-overview>article{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+ .contest-overview>article h1{margin:0;overflow-wrap:anywhere}
+ .contest-overview>article button{color:#1261b8}
+ .shell>main .notice-reader:has(.notice-index:empty){display:block}
+}

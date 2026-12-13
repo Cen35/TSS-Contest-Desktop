@@ -1,4 +1,4 @@
-import {extractSubmission,riskPattern} from "./submissionRules.mjs";
+import {extractSubmission} from "./submissionRules.mjs";
 import {cleanText} from "./cleanText.mjs";
 
 export function sourceLabel(raw){
@@ -16,12 +16,12 @@ export function noticeRows(items,tasks=[]){
   const normalize=s=>s.replace(/[\s。，；：！？]/gu,"");
   const taskText=new Set(tasks.map(r=>normalize(cleanText(r.quote))));
   for(const item of items){
-    if(/报名/.test([item.topic,item.quote,item.summary].join(" ")))continue;
+
     const split=extractSubmission({...item,category:"注意事项"});
-    for(const part of (split?split.remaining.join("；"):item.summary||item.quote||"").split(/[；。\n]+/u)){
+    for(const part of (split?split.remaining.join("；"):item.quote||item.summary||"").split(/[；。\n]+/u)){
       const text=cleanText(part).replace(/^(?:注意事项|注意|提醒)\s*[:：]\s*/,"");
       const key=normalize(text);
-      if(!riskPattern.test(text)||taskText.has(key)||/^(?:本次)?(?:比赛|竞赛|大赛|作品)?由?专家组.*(?:评定|评审|评选)$/.test(text))continue;
+      if(!key||taskText.has(key)||/^(?:本次)?(?:比赛|竞赛|大赛|作品)?由?专家组.*(?:评定|评审|评选)$/.test(text))continue;
       if(!rows.has(key))rows.set(key,{text,refs:new Set()});
       for(const ref of item.refs||[])rows.get(key).refs.add(sourceLabel(ref));
     }

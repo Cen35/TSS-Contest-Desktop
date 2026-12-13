@@ -149,10 +149,10 @@ export function AppliedPages({context,name,tab,go,apply}){
     <button className="import-action" onClick={()=>go(4)}>前往文件管理</button></section>
     <nav aria-label="比赛工具"><button onClick={()=>go(1)}>任务工作台 ›</button><button onClick={()=>go(6)}>赛事 AI 对话 ›</button></nav>
   </div>;
-  return <div className="wide mx-auto w-full max-w-4xl p-4 md:p-10">
+  return <div className={"wide mx-auto w-full max-w-4xl p-4 md:p-10"+(tab===0?" contest-overview":"")}>
     {error&&<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>重新读取</button></p>}
     {tab===0?<><article className="rounded-2xl bg-white p-5 text-gray-900"><h1 className="text-2xl font-bold">{name}</h1><button onClick={()=>go(5)}>赛事百科 →</button></article>
-    {taskRows.length>0?<section><h2>总进度 · {done} / {taskRows.length}</h2><progress max={taskRows.length} value={done}/></section>:<p>应用含任务的赛事资料后，这里会显示完成进度</p>}
+    {taskRows.length>0?<section><h2>总进度 · {done} / {taskRows.length}</h2><progress max={taskRows.length} value={done}/></section>:<p>暂无任务进度，导入含任务的资料后即可查看</p>}
     {signup?<section><h2>距离{signup.title}截止</h2>
       <strong className="text-5xl text-blue-700">{(signup.registrationEnd-today)/86400000}</strong> 天
       <label className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-[15px]"><input type="checkbox" className="h-5 w-5 accent-blue-600" checked={false} disabled={pending} onChange={()=>toggle(signup.actions.flatMap(r=>r.memberIds||[id(r)]),true)}/>我已报名</label>
