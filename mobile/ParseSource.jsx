@@ -75,8 +75,24 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
       let pages;
       if(pdf||word)pages=await getPages();
       else if(/^image\//i.test(file.type)||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?|avif)$/i.test(name)){
-        if(!window.tssWord?.startImageRecognition)throw new Error("请在 TSS 手机版使用图片文字识别。");
         setMessage("正在识别图片文字…");
+        if(window.tssOCR){
+          const bitmap=await createImageBitmap(file).catch(()=>{throw new Error("无法打开图片，请转换为 PNG 或 JPG 后重试")});
+          const scale=Math.min(2,4000/Math.max(bitmap.width,bitmap.height));
+          const canvas=document.createElement("canvas");
+          canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+          canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+          const ctx=canvas.getContext("2d");
+          ctx.fillStyle="white";
+          ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+          bitmap.close();
+          const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+          if(!png)throw new Error("图片转换失败，请尝试较小的截图");
+          const text=await window.tssOCR.recognize(new Uint8Array(await png.arrayBuffer()));
+          pages=[{page:1,text}];
+        }else{
+        if(!window.tssWord?.startImageRecognition)throw new Error("请使用新版 TSS 桌面端或手机端识别图片");
         const encoded=await new Promise((resolve,reject)=>{
           const reader=new FileReader();
           reader.onload=()=>resolve(reader.result.split(",")[1]);
@@ -85,6 +101,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         });
         const text=await readImageText(window.tssWord,encoded);
         pages=[{page:1,text}];
+        }
       }else{
         let text;
         if(/\.(pptx|xlsx)$/i.test(name)){
@@ -160,7 +177,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         <div className="review-heading"><button type="button" disabled={busy} onClick={()=>reviewPage.current.close()}>‹ 返回</button><h2>核对解析草稿</h2><p>{name}</p></div>
         <div className="review-scroll"><DraftEditor items={result.items} busy={busy} save={items=>run(()=>remember({...result,items,manuallyReviewed:true}))}/>
           <div className="review-meta">{result.unverified>0&&<p>{result.unverified} 条未通过原文核对。</p>}
-          {result.reviewComplete?<p>已复核全部批次，新增 {result.added||0} 条。</p>:<button disabled={busy} onClick={reviewMissing}>{result.reviewed?"继续复核遗漏":"逐批复核遗漏"}（使用个人 Key）</button>}</div>
+          {result.reviewComplete?<p>已复核全部批次，新增 {result.added||0} 条。</p>:<button disabled={busy} onClick={reviewMissing}>{result.reviewed?"继续复核遗漏":"逐批复核遗漏"}</button>}</div>
         </div>
         <footer className="review-actions">{message&&<small role="status">{message}</small>}<div>
           <button disabled={busy} onClick={()=>run(async()=>{await save(new File([JSON.stringify({source:name,...result},null,2)],name+".解析.json",{type:"application/json"}));setMessage("已保存解析文件。")})}>保存解析文件</button>

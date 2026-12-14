@@ -18,6 +18,10 @@ require('electron').ipcMain.on('workspace',(e,k,v)=>{
 
   const test=process.argv.includes("--smoke-test");
   const win=new BrowserWindow({icon:path.join(__dirname,"tss.ico"),width:1100,height:820,minWidth:390,minHeight:540,show:!test,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.cjs"),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  require("electron").ipcMain.handle("recognize-image", async (event,bytes)=>{
+    if(event.senderFrame!==win.webContents.mainFrame || !event.senderFrame.url.startsWith("file:")) throw Error("无法读取图片")
+    return require("./ocr.cjs")(bytes)
+  })
   win.webContents.setWindowOpenHandler(({url})=>{
     if(/^https?:\/\//i.test(url))shell.openExternal(url);
     return {action:"deny"};

@@ -1,6 +1,6 @@
-# TSS 竞赛管理 · Windows 1.3.5
-在 mobile 下 npm install 后运行 node build.mjs，再到 desktop 下 npm install 和 npm run dist。使用 Windows x64 与支持 node:sqlite 的 Electron 45。云端解析依赖 Supabase 登录、数据库迁移、Edge Functions 和个人 DeepSeek Key。请勿提交密钥。
-验收路径：首次引导 → 我的 → 登录与绑定 → 创建云端比赛 → 文件管理 → 解析及核对 → 应用 → 勾选任务并重启。无网络时先使用本机比赛。
+# TSS 竞赛管理 · Windows 1.3.8
+在 mobile 下 npm install 后运行 node build.mjs，再到 desktop 下 npm install 和 npm run dist。使用 Windows x64 与支持 node:sqlite 的 Electron 45。云端解析依赖 Supabase 登录、数据库迁移、Edge Functions 及可用的体验额度或个人 DeepSeek Key。请勿提交密钥。
+验收路径：首次引导 → 我的 → 登录与查看额度 → 创建云端比赛 → 文件管理 → 解析及核对 → 应用 → 勾选任务并重启。无网络时先使用本机比赛。
 
 公开版仅含桌面端和共享前端，已脱敏重建提交历史。请在 mobile/Cloud.jsx 将 example.supabase.co 和 replace-with-publishable-key 替换为自己的 Supabase 项目地址和可公开客户端键。禁止填写服务角色密钥。
 ## 云端更新与验证
@@ -15,3 +15,13 @@
 - 1.3.4 统一桌面主标题为 28 px，空状态卡片标题为 20 px。已核对四页实际渲染字号。异机安装仍待验证。
 
 - 1.3.5 修复报名账号限制和普通提醒被过滤的问题，取消重复正文，整理有资料时的首页。独立 Electron 窗口复测四页空状态，写入两条模拟提醒后重载，两条均可见。
+
+- 1.3.6 在「我的」展示 AI 设置、体验次数与个人密钥计费说明。其他账号的真实扣次仍需联网验证。
+- 1.3.7 赛事百科将返回按钮与标题对齐，合并无资料提示。已在桌面窗口验证返回首页。
+- 1.3.8 使用 Windows 中文 OCR 读取图片，提取文字后交给 DeepSeek 分类。已通过本机 PNG 识别、桌面进程通信和启动测试。小字、数字和表格需要人工复核。
+
+## Windows 接口检查
+- 图片解析需要 Windows 中文光学字符识别语言功能及系统自带的 Windows PowerShell。登录后从文件管理选择图片并点击 AI 解析。长图建议按表格边界分段截图。
+- 文字版 PDF 和 DOCX 可转换为 Markdown。扫描版 PDF 缺少文字层时可按页截图后解析。旧版 DOC 请另存为 DOCX。
+- Word 原件在桌面端通过下载保存，外部报名链接由系统浏览器打开。以上两项为代码路径检查。
+- 本机文件与云端文件均通过 ParseSource 解析。账号绑定调用 ai-key，额度查询、解析和赛事问答调用 parse-document。实际联网结果以账号测试为准。
