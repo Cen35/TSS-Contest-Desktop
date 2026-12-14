@@ -161,7 +161,24 @@ export function AppliedPages({context,name,tab,go,apply}){
   return <div className={"wide mx-auto w-full max-w-4xl p-4 md:p-10"+(tab===0?" contest-overview":"")}>
     {error&&<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>重新读取</button></p>}
     {tab===0?<><article className="rounded-2xl bg-white p-5 text-gray-900"><h1 className="text-2xl font-bold">{name}</h1><button onClick={()=>go(5)}>赛事百科 →</button></article>
-    {taskRows.length>0?<section><h2>总进度 · {done} / {taskRows.length}</h2><progress max={taskRows.length} value={done}/></section>:<p>暂无任务进度，导入含任务的资料后即可查看</p>}
+    {taskRows.length>0?<section>
+    <h2>总进度 · {done} / {taskRows.length}</h2>
+    <progress aria-label="任务总进度" max={taskRows.length} value={done}/>
+    <div style={{display:"flex",justifyContent:"space-between",margin:"10px 0 16px",fontSize:14,color:"#465670"}}>
+      <span>完成率 {Math.round(done*100/taskRows.length)}%</span><span>剩余 {taskRows.length-done} 项</span>
+    </div>
+    <details style={{borderTop:"1px solid #e6eaf1",paddingTop:14}}>
+      <summary style={{fontSize:15,fontWeight:600,cursor:"pointer"}}>按任务组查看进度</summary>
+      {Array.from(new Set(groupedTasks.filter(g=>g.actions.length).map(g=>g.group||"其他任务"))).map(label=>{
+        const items=groupedTasks.filter(g=>(g.group||"其他任务")===label).flatMap(g=>g.actions);
+        const n=items.filter(r=>checks.has(id(r))).length;
+        return <div key={label} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 35% auto",gap:14,alignItems:"center",marginTop:15,fontSize:14}}>
+          <span style={{overflowWrap:"anywhere"}}>{label}</span>
+          <progress aria-label={label} style={{width:"100%",height:8,margin:0,accentColor:"#2563eb"}} max={items.length} value={n}/>
+          <span>{n} / {items.length}</span>
+        </div>
+      })}
+    </details></section>:<p>暂无任务进度，导入含任务的资料后即可查看</p>}
     {signup?<section><h2>距离{signup.title}截止</h2>
       <strong className="text-5xl text-blue-700">{(signup.registrationEnd-today)/86400000}</strong> 天
       <label className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-[15px]"><input type="checkbox" className="h-5 w-5 accent-blue-600" checked={false} disabled={pending} onChange={()=>toggle(signup.actions.flatMap(r=>r.memberIds||[id(r)]),true)}/>我已报名</label>
