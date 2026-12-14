@@ -28,3 +28,5 @@ window.addEventListener('offline',()=>{const b=document.createElement('div');b.t
 
 
 require("electron").contextBridge.exposeInMainWorld("tssOCR",{recognize:bytes=>ipcRenderer.invoke("recognize-image",bytes)})
+
+require("electron").contextBridge.exposeInMainWorld("tssLocal",{run:p=>ipcRenderer.invoke("tss-local",p)})

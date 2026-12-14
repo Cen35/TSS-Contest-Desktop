@@ -1,4 +1,4 @@
-# TSS 竞赛管理 · Windows 1.3.9
+# TSS 竞赛管理 · Windows 1.4.0
 在 mobile 下 npm install 后运行 node build.mjs，再到 desktop 下 npm install 和 npm run dist。使用 Windows x64 与支持 node:sqlite 的 Electron 45。云端解析依赖 Supabase 登录、数据库迁移、Edge Functions 及可用的体验额度或个人 DeepSeek Key。请勿提交密钥。
 验收路径：首次引导 → 我的 → 登录与查看额度 → 创建云端比赛 → 文件管理 → 解析及核对 → 应用 → 勾选任务并重启。无网络时先使用本机比赛。
 
@@ -31,3 +31,16 @@
 此前首页仅展示总进度，难以判断哪个任务组还有工作。现在首页展示完成率、剩余项数，展开“按任务组查看进度”可查看各组的完成数与进度条。统计使用当前比赛的执行任务和勾选记录，纯说明不计入分母，无任务时不显示百分比。
 
 已完成 Windows x64 打包和隔离启动测试。待实测：异机首次安装计时、真实账号解析、勾选后重启与撤销。三位试用者分别关注首次使用、赛段评分核对和统计联动，反馈以实际试用为准。
+
+## Windows 1.4.0 · 语音输入与本场检索
+
+在赛事 AI 对话中录音，转写结果可编辑。按本场检索查看最多五段相关材料，发送后才调用在线问答。向量缓存在本机 bge-v1.sqlite，删除比赛不会清理旧缓存。模拟麦克风中文样音回填和三段材料排序已验证，真实麦克风及异机效果待测。
+
+打包前在 models140 下使用 Python 3.12 x64 虚拟环境运行以下命令，再执行桌面构建。模型按需下载并检查哈希，不随 Git 提交。
+
+```
+python -m pip install numpy==2.5.5 onnxruntime==1.32.0 sherpa-onnx==2.0.4 pyinstaller==6.22.3
+python -m PyInstaller --onedir --collect-all sherpa_onnx --collect-binaries onnxruntime localai.py
+python prepare.py
+python check.py dist/localai/localai.exe
+```

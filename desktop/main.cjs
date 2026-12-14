@@ -30,6 +30,7 @@ require('electron').ipcMain.on('workspace',(e,k,v)=>{
     event.preventDefault();
     if(/^https?:\/\//i.test(url))shell.openExternal(url);
   });
+  require("./local.cjs")(win,app)
   await win.loadFile("index.html");
   if(test){
     await new Promise(resolve=>setTimeout(resolve,2000));

@@ -301,3 +301,8 @@ dialog.draft-sheet textarea:focus-visible{outline:2px solid #91baff;outline-offs
 @media(min-width:768px){
  .shell>main[data-contest-page="5"]{display:block;padding:36px clamp(24px,4vw,60px)}
 }
+
+.local-tools{font-size:14px;color:#45556e;padding:4px 4px 10px;border-bottom:1px solid #e8ecf2;margin-bottom:8px}
+.local-tools button{display:inline-flex;align-items:center;gap:5px;color:#135ec1;font-weight:600;padding:4px}
+.local-tools button:disabled{opacity:.48}
+.local-tools p{padding:9px 4px;line-height:1.6;overflow-wrap:anywhere}
