@@ -293,3 +293,11 @@ dialog.draft-sheet textarea:focus-visible{outline:2px solid #91baff;outline-offs
  .contest-overview>article button{color:#1261b8}
  .shell>main .notice-reader:has(.notice-index:empty){display:block}
 }
+.shell .wiki-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;width:100%;max-width:1100px;margin:0 auto}
+.shell .wiki-heading h1{margin:0}
+.wiki-heading button{padding:10px 0;color:#1261b8;font-size:15px;white-space:nowrap}
+.shell>main[data-contest-page="5"]>.wide{background:transparent;padding:0}
+.shell>main[data-contest-page="5"]>.wide>section{margin:20px 0 0;padding:24px;border:0;border-radius:16px;background:white}
+@media(min-width:768px){
+ .shell>main[data-contest-page="5"]{display:block;padding:36px clamp(24px,4vw,60px)}
+}

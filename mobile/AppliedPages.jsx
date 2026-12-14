@@ -136,6 +136,15 @@ export function AppliedPages({context,name,tab,go,apply}){
     const [,y,m,d]=matches[0],now=new Date(),delta=(Date.UTC(+y,+m-1,+d)-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/86400000;
     return delta>=0?[{r,delta}]:[];
   }).sort((a,b)=>a.delta-b.delta);
+  const hasOverview=tab===5 && filtered.some(r=>r.category==="赛事概况" && formatTextToArray(r.quote).length);
+  const hasDirections=tab===5 && filtered.some(r=>r.category==="参赛方向" && r.quote.trim());
+  if(tab===5 && docs && !error && !hasOverview && !hasDirections && !signupLinks.size){
+    return <div className="contest-start"><section>
+      <h2>暂无赛事百科资料</h2>
+      <p>导入赛事通知，核对并应用解析草稿后，即可查看赛事概况和参赛方向</p>
+      <button className="import-action" onClick={()=>go(4)}>前往文件管理</button>
+    </section></div>;
+  }
   if(tab===6&&docs)return <ContestChat context={context} docs={docs} apply={async(sourceId,doc)=>{await applyRules(context,sourceId,doc);const stored=(await readRules(context)).map(normalizeDocument);const saved=stored.find(d=>d.sourceId===sourceId);if(!saved||!doc.items.every(i=>saved.items.some(r=>r.category===i.category&&r.quote===i.quote&&r.topic===(i.topic||""))))throw new Error("保存后未能核实修改，请刷新本场比赛后重试。");setDocs(stored)}} go={go}/>;
   if(docs && !error && !all.length && [1,2,3].includes(tab)){
     const heading={1:"任务",2:"评分细则",3:"注意事项"}[tab];
@@ -158,16 +167,16 @@ export function AppliedPages({context,name,tab,go,apply}){
       <label className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-[15px]"><input type="checkbox" className="h-5 w-5 accent-blue-600" checked={false} disabled={pending} onChange={()=>toggle(signup.actions.flatMap(r=>r.memberIds||[id(r)]),true)}/>我已报名</label>
     </section>:dates[0]&&<section><h2>最近截止日期 · 还有 {dates[0].delta} 天</h2>{dates[0].r.quote}{refs(dates[0].r)}</section>}
     <div className="flex flex-wrap gap-3"><button className="rounded-lg bg-blue-600 px-5 py-3 text-white" onClick={()=>go(1)}>前往任务工作台 →</button><button className="rounded-lg border px-5 py-3" onClick={()=>go(6)}>赛事 AI 对话</button></div></>:<>
-    {tab===5&&<button onClick={()=>go(0)}>← 返回首页</button>}
+    
     {tab===5&&signupLinks.size>0&&<section><h2>报名入口</h2>{Array.from(signupLinks,([href,label])=><span className="mr-2 mb-2 inline-block max-w-full" key={href}><a className="inline-flex max-w-full items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-800" href={href} onClick={e=>{if(window.tssWord?.visit){e.preventDefault();window.tssWord.visit(href)}}} target="_blank" rel="noopener noreferrer" title={href}><span aria-hidden="true">🔗</span><span className="truncate">{/(^|\.)kdocs\.cn$/i.test(label)?"打开登记文档":"访问报名网站"} · {label}</span></a></span>)}</section>}
     {tab===3&&docs&&<><NoticeList items={filtered} tasks={all.filter(r=>r.category==="任务要求")}/></>}
     {tab===2&&docs&&<ScoreDetails items={filtered} contest={name}/>}
-    {tab===5&&<section className="overview-panel"><h2>赛事概况</h2>{encyclopediaGroups(organize(filtered.filter(r=>formatTextToArray(r.quote).length),"赛事概况")).map(([label,entries])=>{
+    {tab===5&&hasOverview&&<section className="overview-panel"><h2>赛事概况</h2>{encyclopediaGroups(organize(filtered.filter(r=>formatTextToArray(r.quote).length),"赛事概况")).map(([label,entries])=>{
       const rows=entries.filter(r=>formatTextToArray(r.quote).length);
       if(!rows.length)return null;
       return <details key={label} className="overview-group"><summary>{label}</summary>{rows.map(r=><div className="py-2" key={id(r)}><OverviewList value={r.quote}/>{r.refs.size>0&&<details className="mt-2 text-xs text-slate-500"><summary>查看依据</summary>{refs(r)}</details>}</div>)}</details>;
     })}</section>}
-    {tab!==2&&tab!==3&&categories.filter(category=>category!=="赛事概况").map(category=><section key={category}><h2>{category}</h2>{(tab===5?encyclopediaGroups(organize(filtered,category)):organize(filtered,category)).map(([label,entries])=>category==="参赛方向"&&entries.every(r=>r.quote===label)?<p className="px-4 py-3" key={label}>{label}</p>:<details key={category+label} className="my-2 rounded-xl border bg-white px-4">
+    {tab!==2&&tab!==3&&categories.filter(category=>category!=="赛事概况"&&hasDirections).map(category=><section key={category}><h2>{category}</h2>{(tab===5?encyclopediaGroups(organize(filtered,category)):organize(filtered,category)).map(([label,entries])=>category==="参赛方向"&&entries.every(r=>r.quote===label)?<p className="px-4 py-3" key={label}>{label}</p>:<details key={category+label} className="my-2 rounded-xl border bg-white px-4">
       <summary className="cursor-pointer py-3 font-semibold">{label} <small className="text-slate-500">{category==="参赛方向"?"":entries.length}</small></summary>
       <ul>{entries.filter(r=>category!=="参赛方向"||r.quote!==label).map((r,index)=><li key={id(r)} className="border-t py-3">
         {r.topic&&r.topic!==label&&entries[index-1]?.topic!==r.topic&&<h3 className="mb-2 font-semibold">{r.topic}</h3>}
@@ -175,7 +184,7 @@ export function AppliedPages({context,name,tab,go,apply}){
         <button className="text-left" aria-expanded={selected===id(r)} onClick={()=>select(selected===id(r)?null:id(r))}>{r.quote}</button>
         {selected===id(r)&&<div className="mt-2 whitespace-pre-wrap">{refs(r)}</div>}
       </li>)}</ul></details>)}</section>)}</>}
-    {!error&&(!docs?<p>正在读取赛事资料…</p>:(!all.length||tab!==0&&tab!==2&&tab!==3&&!filtered.length)&&<p>本页暂无已应用的条目。 <button onClick={()=>go(4)}>前往文件管理 →</button></p>)}
+    {!error&&(!docs?<p>正在读取赛事资料…</p>:tab!==5&&(!all.length||tab!==0&&tab!==2&&tab!==3&&!filtered.length)&&<p>本页暂无已应用的条目。 <button onClick={()=>go(4)}>前往文件管理 →</button></p>)}
   </div>
 }
 
