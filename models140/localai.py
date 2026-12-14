@@ -50,4 +50,6 @@ def search(req):
  return sorted(range(len(keys)),key=lambda i:float(query@np.frombuffer(cache[keys[i]],dtype='<f4')),reverse=True)[:5]
 if __name__=='__main__':
  req=json.load(sys.stdin.buffer)
- print(json.dumps(speech(req['audio']) if 'audio' in req else search(req)),flush=True)
+ from picture import recognize
+ print(json.dumps(recognize(req['picture']) if 'picture' in req else speech(req['audio']) if 'audio' in req else search(req)),flush=True)
+

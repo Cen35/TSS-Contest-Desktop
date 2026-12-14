@@ -1,4 +1,4 @@
-# TSS 竞赛管理 · Windows 1.4.0
+# TSS 竞赛管理 · Windows 1.4.1
 在 mobile 下 npm install 后运行 node build.mjs，再到 desktop 下 npm install 和 npm run dist。使用 Windows x64 与支持 node:sqlite 的 Electron 45。云端解析依赖 Supabase 登录、数据库迁移、Edge Functions 及可用的体验额度或个人 DeepSeek Key。请勿提交密钥。
 验收路径：首次引导 → 我的 → 登录与查看额度 → 创建云端比赛 → 文件管理 → 解析及核对 → 应用 → 勾选任务并重启。无网络时先使用本机比赛。
 
@@ -21,7 +21,7 @@
 - 1.3.8 使用 Windows 中文 OCR 读取图片，提取文字后交给 DeepSeek 分类。已通过本机 PNG 识别、桌面进程通信和启动测试。小字、数字和表格需要人工复核。
 
 ## Windows 接口检查
-- 图片解析需要 Windows 中文光学字符识别语言功能及系统自带的 Windows PowerShell。登录后从文件管理选择图片并点击 AI 解析。长图建议按表格边界分段截图。
+
 - 文字版 PDF 和 DOCX 可转换为 Markdown。扫描版 PDF 缺少文字层时可按页截图后解析。旧版 DOC 请另存为 DOCX。
 - Word 原件在桌面端通过下载保存，外部报名链接由系统浏览器打开。以上两项为代码路径检查。
 - 本机文件与云端文件均通过 ParseSource 解析。账号绑定调用 ai-key，额度查询、解析和赛事问答调用 parse-document。实际联网结果以账号测试为准。
@@ -39,8 +39,12 @@
 打包前在 models140 下使用 Python 3.12 x64 虚拟环境运行以下命令，再执行桌面构建。模型按需下载并检查哈希，不随 Git 提交。
 
 ```
-python -m pip install numpy==2.5.5 onnxruntime==1.32.0 sherpa-onnx==2.0.4 pyinstaller==6.22.3
-python -m PyInstaller --onedir --collect-all sherpa_onnx --collect-binaries onnxruntime localai.py
+python -m pip install rapidocr-onnxruntime==1.4.4 numpy==2.5.5 onnxruntime==1.32.0 sherpa-onnx==2.0.4 pyinstaller==6.22.3
+python -m PyInstaller --onedir --collect-all rapidocr_onnxruntime --collect-all sherpa_onnx --collect-binaries onnxruntime localai.py
 python prepare.py
 python check.py dist/localai/localai.exe
 ```
+
+## Windows 1.4.1 · 图片识别和 Markdown
+
+旧版图片没有转换入口，密集表格的公式和分值也容易误读。新版使用 RapidOCR 和 PP-OCRv4，在文件管理中点击图片下方的“转 Markdown”，可对照原图编辑、下载或保存到本场资料。AI 解析前先核对文字。赛段归属按版面推测，小字仍需人工核实。已用同一张赛事表测试两组权重、三项认证分值及本地保存。

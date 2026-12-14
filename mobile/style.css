@@ -306,3 +306,23 @@ dialog.draft-sheet textarea:focus-visible{outline:2px solid #91baff;outline-offs
 .local-tools button{display:inline-flex;align-items:center;gap:5px;color:#135ec1;font-weight:600;padding:4px}
 .local-tools button:disabled{opacity:.48}
 .local-tools p{padding:9px 4px;line-height:1.6;overflow-wrap:anywhere}
+
+dialog.ocr-check{width:min(1240px,96vw);max-width:96vw;height:min(870px,92vh);max-height:92vh;border:0;border-radius:20px;padding:0;margin:auto;color:#15243b;background:#fff}
+.ocr-check::backdrop{background:#131d3070}
+.ocr-inner{height:100%;padding:24px;display:flex;flex-direction:column;gap:14px}
+.ocr-inner header,.ocr-inner footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ocr-inner header{justify-content:space-between}
+.ocr-inner footer{justify-content:flex-end}
+.ocr-inner h2{font-size:22px;font-weight:650}
+.ocr-inner p{color:#52647e;font-size:14px;line-height:1.6}
+.ocr-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;min-height:0;flex:1}
+.ocr-columns>div{display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px}
+.ocr-columns label,.ocr-columns button{line-height:32px;align-self:flex-start;font-size:14px}
+.ocr-image,.ocr-columns textarea{width:100%;min-height:0;flex:1;border:1px solid #d5dfed;border-radius:12px;overflow:auto}
+.ocr-columns textarea{font-size:15px;line-height:1.8;resize:none;padding:16px}
+.ocr-inner button{color:#1462bd}
+.ocr-inner footer button{padding:10px 16px;background:#eff5ff;border-radius:10px;font-size:14px}
+.ocr-inner footer button:last-child{background:#1462bd;color:white}
+.ocr-inner button:disabled{opacity:.45}
+@media(max-width:720px){.ocr-columns{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.ocr-inner{padding:12px;gap:6px}}
+
