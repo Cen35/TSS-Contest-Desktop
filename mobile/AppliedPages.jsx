@@ -33,7 +33,7 @@ export async function applyRules(context,sourceId,document){
     docs[sourceId]=record;localStorage.setItem(key,JSON.stringify(docs));
   }
 }
-async function readRules({id,owner}){
+export async function readRules({id,owner}){
   if(!owner)return Object.values(JSON.parse(localStorage.getItem("tss.applied."+id)||"{}"));
   const folder=owner+"/"+id+"/output",bucket=cloud.storage.from("tss-files"),docs=new Map();
   for(let offset=0;;offset+=100){
@@ -94,7 +94,7 @@ export function AppliedPages({context,name,tab,go,apply}){
     for(const original of [...sections,...doc.items.filter(r=>r.category!=="参赛方向"||!covered.has((r.topic||"").replace(/^\d+[.、\s]*/,"")))]){
     const classified=classifyRule(original,owners);
     const item=original.phase==="核心任务"?{...classified,phase:original.phase}:classified;
-    const key=item.category+"\n"+(item.category==="计分点"?JSON.stringify([item.topic,item.scoring,item.bonus_policy,item.exam_info]):"")+(["参赛方向","赛程节点"].includes(item.category)?JSON.stringify([item.topic,item.eventTime])+"\n":"")+item.quote;
+    const key=item.category+"\n"+(item.phase||"")+"\n"+(item.category==="计分点"?JSON.stringify([item.topic,item.scoring,item.bonus_policy,item.exam_info]):"")+(["参赛方向","赛程节点"].includes(item.category)?JSON.stringify([item.topic,item.eventTime])+"\n":"")+item.quote;
     if(!rows.has(key)||doc.sourceId?.startsWith("review-")){
       const heading=pages.filter(p=>p.page===item.page).flatMap(p=>p.sections).find(s=>s.line.includes(item.quote.split("\n")[0]))?.heading;
       rows.set(key,{...item,source:item.source||doc.source,reviewed:doc.sourceId?.startsWith("review-"),heading,refs:rows.get(key)?.refs||new Set()});

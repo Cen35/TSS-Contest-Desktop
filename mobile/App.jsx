@@ -271,7 +271,7 @@ function ContestPicker({all,current,choose}){
  <button ref={trigger} className="picker-trigger" aria-label={"切换比赛，当前："+current.name} aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(!open)} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();setOpen(true)}}}><span className="min-w-0 truncate">{current.name}</span><ChevronRight size={15}/></button>
  {open&&<div role="menu" aria-label="切换比赛" className="picker-menu" onKeyDown={keys}>{all.map(c=><button role="menuitemradio" tabIndex={c.id===current.id?0:-1} aria-checked={c.id===current.id} key={c.id} onClick={()=>{choose(c.id);close()}}><span>{c.name}</span>{c.id===current.id&&<Check size={16} aria-hidden="true"/>}</button>)}</div>}</div>
 }
-import {AppliedPages,applyRules} from "./AppliedPages.jsx";
+import {AppliedPages,applyRules,readRules} from "./AppliedPages.jsx";
 import FileLabel from "./FileLabel.jsx";
 import ParseSource,{SavedRules,groupConvertedFiles} from "./ParseSource.jsx";
 import Profile from "./Profile.jsx";
@@ -288,7 +288,7 @@ function App({user}){
    setLoading(true);setCloudError("");
    (async()=>{
      try {
-       const {data,error}=await cloud.from("competitions").select("id,name").order("created_at").order("id");
+       const {data,error}=await cloud.from("competitions").select("id,name").eq("owner_id",user.id).order("created_at").order("id");
        if(error)throw error;
        if(active)setCloudCatalog(previous=>({...previous,all:data,loaded:true}));
      } catch(e){if(active)setCloudError(e.code==="PGRST205"?"云端尚未初始化比赛表。":e.message)}
@@ -298,9 +298,10 @@ function App({user}){
  },[key,retry]);
  const [localCatalog,setCatalog]=useState(()=>{try{return JSON.parse(localStorage.getItem("contest.catalog"))||{all:[],id:""}}catch{return {all:[],id:""}}});
  const [creating,setCreating]=useState(false),[name,setName]=useState("");
- // Keep the device archive accessible alongside the signed-in cloud workspace.
- const deviceEntries=localCatalog.all.map(c=>({...c,id:"device:"+c.id,deviceId:c.id,name:c.name+"（本机）"}));
- const catalog=user?{all:[...deviceEntries,...cloudCatalog.all],id:cloudCatalog.id||"device:"+localCatalog.id}:localCatalog;
+ const [showDevice,setShowDevice]=useState(false);
+ const deviceEntries=showDevice?localCatalog.all.map(c=>({...c,id:user?"device:"+c.id:c.id,deviceId:c.id,name:c.name+"（本机）"})):[];
+ const catalog=user?{all:[...cloudCatalog.all,...deviceEntries],id:cloudCatalog.id}:{all:deviceEntries,id:localCatalog.id};
+ const deviceLink=!showDevice&&localCatalog.all.length>0?<button type="button" className="device-open" onClick={()=>{setShowDevice(true);if(user)choose("device:"+(localCatalog.id||localCatalog.all[0].id));go(0)}}>打开本机比赛</button>:null;
  const savedContest=catalog.all.find(c=>c.id===catalog.id);
  const restoring=Boolean(user&&!savedContest&&!cloudCatalog.loaded);
  const contest=savedContest||(restoring?{id:"",name:""}:catalog.all[0]||{id:"",name:""});
@@ -319,7 +320,7 @@ function App({user}){
      setCloudCatalog(previous=>({...previous,id,all:added?[...previous.all,added]:previous.all}));
      localStorage.setItem(key,id);
    }else{
-     const next={id,all:added?[...localCatalog.all,added]:localCatalog.all};
+     setShowDevice(true);const next={id,all:added?[...localCatalog.all,added]:localCatalog.all};
      setCatalog(next);
      try{localStorage.setItem("contest.catalog",JSON.stringify(next))}catch{}
    }
@@ -372,7 +373,7 @@ function App({user}){
  {tab===2&&<ScorePage/>}
 {tab===3&&<Notices/>}
  </> }{contest.id&&!demo&&tab!==4&&<AppliedPages key={contest.id+"-"+rulesVersion} context={{id:archiveId,owner:cloudContest?user.id:null}} name={contest.name} tab={tab} go={i=>{go(i);if(i===4)requestAnimationFrame(()=>{const box=panel.current?.querySelector("details[data-files]");if(box){box.open=true;box.scrollIntoView({block:"start"})}})}} apply={apply}/>}
- {!contest.id&&!loading&&!restoring&&!cloudError&&tab!==4&&<section className="empty-contests rounded-2xl bg-white p-6 text-center"><Flag aria-hidden="true" size={46} strokeWidth={1.55} style={{display:"none"}}/><h2>还没有比赛</h2><p>添加比赛后，你可以在这里整理资料、跟进任务和查看计分规则</p><button className="rounded-xl bg-blue-600 px-4 py-3 text-white" onClick={()=>setCreating(true)}>添加第一场比赛</button></section>}{tab===4&&<div className="profile-layout wide">{user?<Profile user={user}><span>{contest.name}</span></Profile>:<article className="profile-summary"><span className="avatar" aria-label="模拟用户头像"><UserRound size={28}/></span><b>{user?.email||"参赛同学"}</b><span>{contest.name} · 已完成 {demo?completed:0} 项任务</span></article>}<section className="my-group"><h2>账号与设置</h2><div className="my-rows"><Account user={user}/>{user?<AISettings/>:<p className="py-3 text-sm text-slate-500">登录后可查看 DeepSeek 免费体验额度，使用 AI 解析和赛事对话</p>}</div></section>{contest.id&&<section className="my-group"><h2>本场资料</h2><details key={contest.id} data-files="true" className="entry wide"><summary><span><Folder size={18}/> 文件管理</span><ChevronRight size={16}/></summary>{cloudContest?<CloudFiles owner={user.id} contest={contest.id} apply={apply}/>:<Library contestId={archiveId} apply={demo?null:apply}/>}</details></section>}</div>}
+ {!contest.id&&!loading&&!restoring&&!cloudError&&tab!==4&&<section className="empty-contests rounded-2xl bg-white p-6 text-center"><Flag aria-hidden="true" size={46} strokeWidth={1.55} style={{display:"none"}}/><h2>{!user&&deviceLink?"选择比赛来源":"还没有比赛"}</h2><p>{!user&&deviceLink?"登录查看账号比赛，或打开这台电脑上保存的比赛。":"添加比赛后，你可以在这里整理资料、跟进任务和查看计分规则"}</p><div className="source-actions">{!user&&deviceLink&&<button onClick={()=>go(4)}>登录账号</button>}{deviceLink}<button className="rounded-xl bg-blue-600 px-4 py-3 text-white" onClick={()=>setCreating(true)}>{!user&&deviceLink?"新建本机比赛":"添加第一场比赛"}</button></div></section>}{tab===4&&<div className="profile-layout wide">{user?<Profile user={user}><span>{contest.name}</span></Profile>:<article className="profile-summary"><span className="avatar" aria-label="模拟用户头像"><UserRound size={28}/></span><b>{user?.email||"参赛同学"}</b><span>{demo?contest.name+" · 已完成 "+completed+" 项任务":contest.name||"未选择比赛"}</span></article>}<section className="my-group"><h2>账号与设置</h2><div className="my-rows"><Account user={user}/>{deviceLink}{user?<AISettings/>:<p style={{padding:"12px 16px 18px",margin:0,fontSize:14,lineHeight:1.7,color:"#526079",overflowWrap:"anywhere",whiteSpace:"normal"}}>登录后可查看 DeepSeek 体验额度，使用 AI 解析和赛事对话。</p>}</div></section>{contest.id&&<section className="my-group"><h2>本场资料</h2><details key={contest.id} data-files="true" className="entry wide"><summary><span><Folder size={18}/> 文件管理</span><ChevronRight size={16}/></summary>{cloudContest?<CloudFiles owner={user.id} contest={contest.id} apply={apply}/>:<Library contestId={archiveId} apply={demo?null:apply}/>}</details></section>}</div>}
  </main><nav aria-label="主导航">{pages.map(([name,Icon],i)=><button key={name} aria-current={(tab===i||tab===5&&i===0)?"page":undefined} onClick={()=>go(i)}><Icon size={21}/>{name}</button>)}</nav></div>
 }
 function openArchive(){return new Promise((resolve,reject)=>{const req=indexedDB.open("sc17.archive",1);req.onupgradeneeded=()=>req.result.createObjectStore("files",{keyPath:"id"});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
@@ -382,7 +383,7 @@ function Library({contestId,apply}){
  async function refresh(){let rows=[];await run("readonly",s=>{const r=s.getAll();r.onsuccess=()=>{rows=r.result.filter(x=>(x.contestId||"sc17")===contestId)}});setItems(await groupConvertedFiles(rows,"赛事源文件","我的作品",row=>row.file.name,row=>row.file))}
  React.useEffect(()=>{refresh().catch(()=>setError("当前浏览器无法读取本机文件库。"))},[]);
  async function change(action){try{await run("readwrite",action);await refresh();setError("")}catch{setError("文件保存失败，请检查浏览器存储空间或权限。")}}
- return <>{["赛事源文件","我的作品"].map((group,i)=><Section key={group} title={i?"我的产出":"源文件"}><label className="upload">{i?<NotebookPen size={18}/>:<Files size={18}/>}选择文件<input type="file" multiple className="sr-only" onChange={e=>{const files=Array.from(e.target.files);e.target.value="";change(s=>files.forEach(file=>s.put({id:crypto.randomUUID(),contestId,group,file})))}}/></label>{!items.some(x=>x.group===group)&&<p className="empty-files">暂无文件</p>}{items.filter(x=>x.group===group).map(x=><div className="row file-library-row" key={x.id}><FilePreview name={x.file.name} read={()=>x.file}><FileLabel name={x.file.name} size={x.file.size} date={x.file.lastModified}/></FilePreview>{apply&&<SavedRules name={x.file.name} read={()=>x.file} apply={doc=>apply(items.find(item=>item.group==="赛事源文件"&&item.file.name===doc.source)?.id||x.id,doc)}/>} {i===0&&!x.file.name.endsWith(".解析.json")&&<ParseSource initialResult={x.parseResult} persistResult={value=>run("readwrite",s=>{const request=s.get(x.id);request.onsuccess=()=>{if(request.result)s.put({...request.result,parseResult:value})}})} apply={apply?(doc=>apply(x.id,doc)):null} name={x.file.name} read={()=>x.file} save={async file=>{await run("readwrite",s=>s.put({id:crypto.randomUUID(),contestId,group:"赛事源文件",file}));await refresh()}}/>}<DeleteFile name={x.file.name} onDelete={async()=>{await run("readwrite",s=>s.delete(x.id));await refresh()}}/></div>)}</Section>)}{error&&<p role="alert">{error}</p>}</>
+ return <>{["赛事源文件","我的作品"].map((group,i)=><Section key={group} title={i?"我的产出":"源文件"}><label className="upload">{i?<NotebookPen size={18}/>:<Files size={18}/>}选择文件<input type="file" multiple className="sr-only" onChange={e=>{const files=Array.from(e.target.files);e.target.value="";change(s=>files.forEach(file=>s.put({id:crypto.randomUUID(),contestId,group,file})))}}/></label>{!items.some(x=>x.group===group)&&<p className="empty-files">暂无文件</p>}{items.filter(x=>x.group===group).map(x=><div className="row file-library-row" key={x.id}><FilePreview name={x.file.name} read={()=>x.file}><FileLabel name={x.file.name} size={x.file.size} date={x.file.lastModified}/></FilePreview>{apply&&<SavedRules name={x.file.name} read={()=>x.file} apply={doc=>apply(items.find(item=>item.group==="赛事源文件"&&item.file.name===doc.source)?.id||x.id,doc)}/>} {i===0&&!x.file.name.endsWith(".解析.json")&&<ParseSource sourceId={x.id} historyDocs={()=>readRules({id:contestId})} initialResult={x.parseResult} persistResult={value=>run("readwrite",s=>{const request=s.get(x.id);request.onsuccess=()=>{if(request.result)s.put({...request.result,parseResult:value})}})} apply={apply?(doc=>apply(x.id,doc)):null} name={x.file.name} read={()=>x.file} save={async file=>{await run("readwrite",s=>s.put({id:crypto.randomUUID(),contestId,group:"赛事源文件",file}));await refresh()}}/>}<DeleteFile name={x.file.name} onDelete={async()=>{await run("readwrite",s=>s.delete(x.id));await refresh()}}/></div>)}</Section>)}{error&&<p role="alert">{error}</p>}</>
 }
 createRoot(document.getElementById("root")).render(<SessionBoundary>{user=><App key={user?.id||"guest"} user={user}/>}</SessionBoundary>);
 

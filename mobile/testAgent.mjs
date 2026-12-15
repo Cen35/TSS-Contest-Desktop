@@ -17,3 +17,26 @@ assert.equal((await run("理论60分钟",["理论60分钟"])).items[0].category,
 assert.equal((await run("报名",[],async()=>({items:[row("报名")]}))).issues.length,0);
 assert.equal(segments([{text:"文".repeat(8000)}]).length,3);
 console.log("12 passed")
+
+const again=await run("### 省资格赛\n"+a+"\n### 省赛\n"+a,[a]);
+assert.deepEqual(again.items.map(i=>i.phase),["省资格赛","省赛"]);
+const example="报名截止2026年3月20日";
+const prev=[{source:"旧通知",sourceId:"old",items:[row("报名截止2026年3月10日")]}];
+const options={pages:[{page:1,text:example}],name:"test",progress(){},prior:prev,sourceId:"new",first:async()=>({items:[row(example)]}),review:async()=>({items:[]})};
+const check=await agent(options);
+assert(check.issues.some(i=>i.includes("旧通知")));
+assert.deepEqual(check.items.map(i=>i.category),["赛程节点","任务要求"]);
+assert.equal(check.items[0].eventTime,"2026年3月20日");
+let count=0,attempt=0;
+const replay={...options,prior:[],cache:new Map(),first:async()=>{count++;return {items:[row(example)]}},review:async()=>{if(!attempt++)throw Error("离线");return {items:[]}}};
+assert((await agent(replay)).issues.length);
+assert.equal((await agent(replay)).issues.length,0);
+assert.equal(count,1);
+assert.equal(attempt,2);
+const changed=await agent({...options,sourceId:"old"});
+assert(changed.issues.some(i=>i.includes("未匹配")));
+const certificate=await run("HCIA认证加50分");
+assert.equal(certificate.items[0].category,"计分点");
+assert(certificate.issues.length);
+assert.equal((await run("理论考试150道题",["理论考试150道题"])).items[0].category,"赛事概况");
+console.log("12 additional checks passed")

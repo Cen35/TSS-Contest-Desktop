@@ -1,4 +1,6 @@
 import {mobileOCR} from "./mobileOCR.mjs";
+import {agent,segments} from "./contestAgent.mjs";
+import {markdownRows,supplement} from "./markdownRows.mjs";
 import {requestAI} from "./requestAI.mjs";
 import DraftEditor from "./DraftEditor.jsx";
 import {fix_ocr_errors} from "./supabase/functions/parse-document/fixOcr.mjs";
@@ -36,10 +38,10 @@ async function extract(file){
   if(!Array.isArray(data?.items))throw new Error("解析服务没有返回条目。");
   return data;
 }
-export default function ParseSource({name,read,save,apply,initialResult,loadResult,persistResult}){
+export default function ParseSource({sourceId,historyDocs,name,read,save,apply,initialResult,loadResult,persistResult}){
   const [busy,setBusy]=useState(false),[result,setResult]=useState(initialResult||null),[message,setMessage]=useState("");
   const dialog=useRef(null),trigger=useRef(null),running=useRef(false),cache=useRef(null),partial=useRef(new Map());
-  const reviewPage=useRef(null);
+  const reviewPage=useRef(null),resume=useRef(new Map());
   const [restoring,setRestoring]=useState(Boolean(loadResult));
   useEffect(()=>{
     if(!loadResult)return;
@@ -56,26 +58,31 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
   const preview=useRef(null),url=useRef(null);
   const [ocr,setOcr]=useState(null),[zoom,setZoom]=useState(false);
   useEffect(()=>()=>{if(url.current)URL.revokeObjectURL(url.current)},[]);
+  const stale=picture&&result&&(!result.ocrReviewed||!!result.pendingOCR||(ocr&&result.ocrText!==ocr.text.trim()));
   async function inspect(){
     if(ocr){preview.current.showModal();return}
     await run(async()=>{
       setMessage("正在本机识别图片，请稍候…");
       const file=await read();
+      if(result?.pendingOCR||result?.ocrText){
+        url.current=URL.createObjectURL(file);
+        setOcr({text:result.pendingOCR||result.ocrText});setMessage("已恢复上次核对的文字。");preview.current.showModal();return;
+      }
       const bitmap=await createImageBitmap(file).catch(()=>{throw Error("无法读取图片，请改用 PNG 或 JPG")});
       const canvas=document.createElement("canvas"),scale=Math.min(1,4000/Math.max(bitmap.width,bitmap.height));
       canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
       const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-      let result;
-      try{result=await mobileOCR(canvas,setMessage)}
+      let recognized;
+      try{recognized=await mobileOCR(canvas,setMessage)}
       catch(e){
         if(!window.tssWord?.startImageRecognition)throw Error("本机识别失败，请更新系统 WebView 或分段截图。"+e.message);
         const encoded=canvas.toDataURL("image/png").split(",")[1];
-        result={text:await readImageText(window.tssWord,encoded),warnings:[],grouped:false};
+        recognized={text:await readImageText(window.tssWord,encoded),warnings:[],grouped:false};
       }
-      if(!result.text?.trim())throw Error("未识别出文字，请换清晰截图。原草稿已保留。");
+      if(!recognized.text?.trim())throw Error("未识别出文字，请换清晰截图。原草稿已保留。");
       url.current=URL.createObjectURL(file);
-      setOcr(result);setMessage("");preview.current.showModal();
+      setOcr(recognized);setMessage("");preview.current.showModal();
     });
   }
   function output(){return markdownFile(name,[{page:1,text:ocr.text.trim()}])}
@@ -100,9 +107,17 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
     running.current=true;setBusy(true);setMessage("");
     try{await action();return true}catch(e){setMessage(e.message||"操作失败，请重试。");return false}finally{running.current=false;setBusy(false)}
   }
-  async function parse(){
+  async function direct(text){
+    const items=markdownRows(text);
+    if(!items.length)throw Error("没有可应用的正文，请检查文字。");
+    const doc={source:name,items,pages:[{page:1,text}],...(picture?{ocrReviewed:true,ocrText:text}:{})};
+    await apply(doc);
+    preview.current?.close();
+  }
+  async function parse(smart=false){
+    let showDraft=false;
     dialog.current.close();
-    await run(async()=>{
+    const ok=await run(async()=>{
       partial.current.clear();
       const {data:{session}}=await cloud.auth.getSession();
       if(!session)throw new Error("请先登录 TSS 。");
@@ -145,7 +160,33 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
           text=await convert(new Uint8Array(await file.arrayBuffer()));
         }else if(/^text\//i.test(file.type)||/\.(md|markdown|txt|csv|tsv|json|log|xml)$/i.test(name))text=await file.text();
         else throw new Error("此文件暂无法读取。可上传图片、PDF、DOCX、PPTX、XLSX 或文本文件。");
-        pages=text.split(/\r?\n\s*\r?\n/).filter(Boolean).map(text=>({page:null,text}));
+        pages=smart?[{page:null,text}]:text.split(/\r?\n\s*\r?\n/).filter(Boolean).map(text=>({page:null,text}));
+      }
+      if(smart){
+        if(!pages.length||pages.some(p=>!p.text.trim()))throw Error("存在空白页，请先核对原文。");
+        const total=segments(pages).length;
+        if(!window.confirm("共 "+total+" 批，最多调用 AI "+(total*2)+" 次。重试将复用本页已成功的批次。核验通过将替换此文件已应用的内容和草稿，存在疑点时保留新草稿供核对。继续吗？"))return;
+        setMessage("正在读取本场已应用的资料…");
+        const prior=await historyDocs();
+        const doc=await agent({pages,name,prior,sourceId,cache:resume.current,
+          first:text=>extract(new File([text],name+".md",{type:"text/markdown"})),
+          review:async body=>{
+            const {data,error}=await requestAI(cloud,{body});
+            if(error){let msg;try{msg=(await error.context.json()).message}catch{}throw Error(msg||"请检查网络或额度")}
+            if(!Array.isArray(data?.items))throw Error("复核结果格式异常");
+            return data
+          },
+          progress:(step,n,total)=>setMessage(step+" · "+n+" / "+total)
+        });
+        if(!doc.items.length)throw Error("没有可靠条目，原草稿已保留。");
+        if(picture){
+          doc.ocrReviewed=true;doc.ocrText=ocr.text.trim();
+          if(ocr.warnings?.length)doc.issues.push("图片有低置信度文字，请核对数值");
+        }
+        await remember(doc);
+        if(!doc.issues.some(x=>x.startsWith("复核未完成")))resume.current.clear();
+        if(doc.issues.length){showDraft=true;setMessage("发现疑点，尚未应用。请核对后手动应用。");return}
+        await apply({...doc,source:name});return
       }
       pages=pages.map(p=>({...p,text:fix_ocr_errors(cleanMarkdown(p.text))}));
       const missing=pages.filter(p=>!p.text.trim()).map(p=>p.page);
@@ -170,8 +211,10 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         }
       }
       
-      if(!items.length){partial.current.clear();throw Error("未找到可核对的条目，请检查原文清晰度或更换文件重试。已有草稿保持不变")} await remember({items,unverified,pages,...(picture?{ocrReviewed:true}:{})});setMessage("已生成 "+items.length+" 条草稿，请核对后应用");
+      if(picture||/\.md$/i.test(name))supplement(items,pages[0].text);
+      if(!items.length){partial.current.clear();throw Error("未找到可核对的条目，请检查原文清晰度或更换文件重试。已有草稿保持不变")} await remember({items,unverified,pages,...(picture?{ocrReviewed:true,ocrText:ocr.text.trim()}:{})});setMessage("已生成 "+items.length+" 条草稿，请核对后应用");
     });
+    if(ok&&(smart?showDraft:picture))requestAnimationFrame(()=>reviewPage.current?.showModal());
   }
   async function reviewMissing(){
     await run(async()=>{
@@ -202,6 +245,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
     });
   }
   return <div className="parse-control"><button type="button" ref={trigger} disabled={busy||restoring} onClick={()=>picture?inspect():dialog.current.showModal()}>AI 解析</button>
+    {apply&&/\.(md|markdown)$/i.test(name)&&<button disabled={busy||restoring} onClick={()=>run(async()=>direct((await (await read()).text()).trim()))}>直接应用 Markdown</button>}
     {picture&&<><button type="button" disabled={busy||restoring} onClick={inspect}>转 Markdown</button>
     {createPortal(<dialog ref={preview} className="ocr-check" aria-label="核对图片文字" onCancel={e=>{if(busy)e.preventDefault()}}>
     {ocr&&<div className="ocr-inner">
@@ -212,27 +256,39 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
         <div><label htmlFor="ocr-edit">识别结果 · 可直接修改</label><textarea id="ocr-edit" disabled={busy} value={ocr.text} onChange={e=>setOcr({...ocr,text:e.target.value})}/></div>
       </div>
       <p role="status">{message||"识别在本机完成，请核对后保存到赛事源文件。"}</p>
-      <footer>
-        <button type="button" disabled={busy||!ocr.text.trim()} onClick={()=>run(async()=>{await save(output(),"conversion");setMessage("Markdown 已保存到赛事源文件。")})}>保存 Markdown</button>
-        <button type="button" disabled={busy||!ocr.text.trim()} onClick={()=>{preview.current.close();dialog.current.showModal()}}>核对完成，继续 AI 解析</button>
+      <p>直接应用会按行归类，保留全文，替换本文件已应用的内容。不会消耗 AI 额度或改写 AI 草稿。</p>
+      <footer style={{flexWrap:"wrap"}}>
+        <button type="button" disabled={busy||!ocr.text.trim()} onClick={()=>run(async()=>{const text=ocr.text.trim();
+          await save(output(),"conversion");
+          if(result?.ocrText!==text||result?.pendingOCR){
+            try{await remember({...result,items:result?.items||[],pendingOCR:text,onlyText:!result||result.onlyText===true})}
+            catch{throw Error("Markdown 已保存，但未能关联原图。请直接打开新保存的 Markdown 解析。")}
+          }
+          setMessage("Markdown 已保存。点击「AI 解析」生成新草稿，或直接应用原文。")})}>保存 Markdown</button>
+        <button type="button" disabled={busy||!ocr.text.trim()} onClick={()=>{preview.current.close();dialog.current.showModal()}}>AI 解析</button>
+        {apply&&<button type="button" disabled={busy||!ocr.text.trim()} onClick={()=>run(()=>direct(ocr.text.trim()))}>直接应用 Markdown</button>}
       </footer>
     </div>}</dialog>,document.body)}</>}
     {(pdf||word||office)&&<button type="button" disabled={busy} onClick={()=>run(async()=>{const pages=await getPages();await save(markdownFile(name,pages),"conversion");setMessage("Markdown 已保存到赛事源文件。")})}>转 Markdown</button>}
     {createPortal(<dialog ref={dialog} aria-label="确认解析文件" className="tss-parse-dialog" onClose={()=>trigger.current?.focus()}>
-      <h2>解析这份文件？</h2><p>{name}</p><p>将分批发送给 DeepSeek，已绑定时使用个人 Key 计费，否则使用体验额度。每批消耗一次，失败也可能计次。</p>
-      <div><button type="button" autoFocus onClick={()=>dialog.current.close()}>取消</button><button type="button" onClick={parse}>开始解析</button></div>
+      <h2>解析这份文件？</h2><p>{name}</p><p>将分批发送给 DeepSeek，已绑定时使用个人 Key 计费，否则使用体验额度。仅生成草稿每批调用一次。智能模式每批提取和复核各一次，失败也可能计次。</p>
+      <div><button type="button" autoFocus onClick={()=>dialog.current.close()}>取消</button><button type="button" onClick={()=>parse()}>仅生成草稿</button>{apply&&<button type="button" onClick={()=>parse(true)}>智能解析并应用</button>}</div>
     </dialog>,document.body)}
-    {result&&<><button type="button" onClick={()=>reviewPage.current.showModal()}>核对解析草稿（{result.items.length}）</button>
+    {result&&!result.onlyText&&<><button type="button" disabled={busy} onClick={()=>{setMessage("");reviewPage.current.showModal()}}>{stale?"查看旧草稿":"核对解析草稿"}（{result.items.length}）</button>
     {createPortal(<dialog className="review-page font-sans" ref={reviewPage} aria-label="核对解析草稿" onCancel={e=>{if(busy)e.preventDefault()}}>
       <div className="review-layout">
         <div className="review-heading"><button type="button" disabled={busy} onClick={()=>reviewPage.current.close()}>‹ 返回</button><h2>核对解析草稿</h2><p>{name}</p></div>
-        <div className="review-scroll">{picture&&!result.ocrReviewed&&<p role="alert">这是旧版图片草稿，可能存在错字。请返回并重新选择 AI 解析，核对原图后再应用。</p>}<DraftEditor items={result.items} busy={busy} save={items=>run(()=>remember({...result,items,manuallyReviewed:true}))}/>
+        <div className="review-scroll">{!!result.issues?.length&&<div role="alert" style={{padding:20,margin:16,background:"#fff4da",borderRadius:14}}><strong>智能复核提醒</strong>{result.issues.map((x,i)=><p key={i} style={{overflowWrap:"anywhere",marginTop:8}}>{x}</p>)}</div>}{stale?<section role="alert" style={{margin:"16px 24px",padding:20,background:"#fff6df",borderRadius:14}}>
+          <strong>旧草稿尚未更新</strong>
+          <p>{result.pendingOCR?"已保存校对后的 Markdown。":"图片文字与旧草稿尚未核对。"}重新解析成功后才会替换旧条目，请先自行备份需要保留的修改。</p>
+          <button disabled={busy} style={{color:"#065dcc"}} onClick={()=>{reviewPage.current.close();inspect()}}>核对文字并重新解析 ›</button>
+        </section>:null}<DraftEditor key={result.ocrText} items={result.items} busy={busy} save={items=>run(()=>remember({...result,items,manuallyReviewed:true}))}/>
           <div className="review-meta">{result.unverified>0&&<p>{result.unverified} 条未通过原文核对。</p>}
-          {result.reviewComplete?<p>已复核全部批次，新增 {result.added||0} 条。</p>:<button disabled={busy} onClick={reviewMissing}>{result.reviewed?"继续复核遗漏":"逐批复核遗漏"}</button>}</div>
+          {stale?null:result.reviewComplete?<p>已复核全部批次，新增 {result.added||0} 条。</p>:<button disabled={busy} onClick={reviewMissing}>{result.reviewed?"继续复核遗漏":"逐批复核遗漏"}</button>}</div>
         </div>
         <footer className="review-actions">{message&&<small role="status">{message}</small>}<div>
-          <button disabled={busy} onClick={()=>run(async()=>{await save(new File([JSON.stringify({source:name,...result},null,2)],name+".解析.json",{type:"application/json"}));setMessage("已保存解析文件。")})}>保存解析文件</button>
-          {apply&&<button disabled={busy||(picture&&!result.ocrReviewed&&!result.manuallyReviewed)||(!result.items.length&&!result.manuallyReviewed)} onClick={()=>run(async()=>{await apply({source:name,...result});setMessage("已应用到本场比赛。")})}>应用到本场比赛</button>}
+          <button disabled={busy||stale} onClick={()=>run(async()=>{await save(new File([JSON.stringify({source:name,...result,pendingOCR:undefined},null,2)],name+".解析.json",{type:"application/json"}));setMessage("已保存解析文件。")})}>保存解析文件</button>
+          {apply&&<button disabled={busy||stale||(!result.items.length&&!result.manuallyReviewed)} onClick={()=>run(async()=>{await apply({source:name,...result});setMessage("已应用到本场比赛。")})}>应用到本场比赛</button>}
         </div></footer>
       </div>
     </dialog>,document.body)}</>}
@@ -272,3 +328,4 @@ export async function groupConvertedFiles(rows, sourceGroup, outputGroup, nameOf
   }
   return rows;
 }
+

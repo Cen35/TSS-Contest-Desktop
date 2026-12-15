@@ -301,7 +301,6 @@ dialog.draft-sheet textarea:focus-visible{outline:2px solid #91baff;outline-offs
 @media(min-width:768px){
  .shell>main[data-contest-page="5"]{display:block;padding:36px clamp(24px,4vw,60px)}
 }
-
 .local-tools{font-size:14px;color:#45556e;padding:4px 4px 10px;border-bottom:1px solid #e8ecf2;margin-bottom:8px}
 .local-tools button{display:inline-flex;align-items:center;gap:5px;color:#135ec1;font-weight:600;padding:4px}
 .local-tools button:disabled{opacity:.48}
@@ -326,3 +325,11 @@ dialog.ocr-check{width:min(1240px,96vw);max-width:96vw;height:min(870px,92vh);ma
 .ocr-inner button:disabled{opacity:.45}
 @media(max-width:720px){.ocr-columns{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.ocr-inner{padding:12px;gap:6px}}
 
+.shell .device-open {color:#075bb8;padding:12px 16px}
+.shell .empty-contests .source-actions {display:flex;justify-content:center;gap:14px;flex-wrap:wrap;container-type:inline-size}
+.shell .empty-contests .source-actions button {display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:10px 20px;border:1px solid #bfcede;border-radius:12px;background:#fff;color:#064f9f;line-height:1.5;font-size:15px;font-weight:600;white-space:nowrap}
+.shell .empty-contests .source-actions button:hover {background:#edf5ff;border-color:#7ba7d9}
+.shell .empty-contests .source-actions button:last-child {color:#fff;background:#0665ca;border-color:#0665ca}
+.shell .empty-contests .source-actions button:last-child:hover {background:#054e9e}
+.shell .empty-contests .source-actions button:focus-visible {outline:3px solid #155eae;outline-offset:3px}
+@container (max-width:460px){.shell .empty-contests .source-actions button {width:min(100%,260px);margin-inline:calc(max(0px,50% - 130px))}}

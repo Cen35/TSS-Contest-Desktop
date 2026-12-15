@@ -37,10 +37,10 @@ async function extract(file){
   if(!Array.isArray(data?.items))throw new Error("解析服务没有返回条目。");
   return data;
 }
-export default function ParseSource({name,read,save,apply,initialResult,loadResult,persistResult}){
+export default function ParseSource({sourceId,historyDocs,name,read,save,apply,initialResult,loadResult,persistResult}){
   const [busy,setBusy]=useState(false),[result,setResult]=useState(initialResult||null),[message,setMessage]=useState("");
   const dialog=useRef(null),trigger=useRef(null),running=useRef(false),cache=useRef(null),partial=useRef(new Map());
-  const reviewPage=useRef(null);
+  const reviewPage=useRef(null),resume=useRef(new Map());
   const [restoring,setRestoring]=useState(Boolean(loadResult));
   useEffect(()=>{
     if(!loadResult)return;
@@ -160,8 +160,10 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
       if(smart){
         if(!pages.length||pages.some(p=>!p.text.trim()))throw Error("存在空白页，请先核对原文。");
         const total=segments(pages).length;
-        if(!window.confirm("共 "+total+" 批，预计调用 AI "+(total*2)+" 次。核验通过将替换此文件已应用的内容和草稿，存在疑点时保留新草稿供核对。继续吗？"))return;
-        const doc=await agent({pages,name,
+        if(!window.confirm("共 "+total+" 批，最多调用 AI "+(total*2)+" 次。重试将复用本页已成功的批次。核验通过将替换此文件已应用的内容和草稿，存在疑点时保留新草稿供核对。继续吗？"))return;
+        setMessage("正在读取本场已应用的资料…");
+        const prior=await historyDocs();
+        const doc=await agent({pages,name,prior,sourceId,cache:resume.current,
           first:text=>extract(new File([text],name+".md",{type:"text/markdown"})),
           review:async body=>{
             const {data,error}=await requestAI(cloud,{body});
@@ -177,6 +179,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
           if(ocr.warnings?.length)doc.issues.push("图片有低置信度文字，请核对数值");
         }
         await remember(doc);
+        if(!doc.issues.some(x=>x.startsWith("复核未完成")))resume.current.clear();
         if(doc.issues.length){showDraft=true;setMessage("发现疑点，尚未应用。请核对后手动应用。");return}
         await apply({...doc,source:name});return
       }
@@ -271,7 +274,7 @@ export default function ParseSource({name,read,save,apply,initialResult,loadResu
     {createPortal(<dialog className="review-page font-sans" ref={reviewPage} aria-label="核对解析草稿" onCancel={e=>{if(busy)e.preventDefault()}}>
       <div className="review-layout">
         <div className="review-heading"><button type="button" disabled={busy} onClick={()=>reviewPage.current.close()}>‹ 返回</button><h2>核对解析草稿</h2><p>{name}</p></div>
-        <div className="review-scroll">{!!result.issues?.length&&<div role="alert" style={{padding:20,margin:16,background:"#fff4da",borderRadius:14}}><strong>智能复核提醒</strong>{result.issues.map((x,i)=><p key={i}>{x}</p>)}</div>}{stale?<section role="alert" style={{margin:"16px 24px",padding:20,background:"#fff6df",borderRadius:14}}>
+        <div className="review-scroll">{!!result.issues?.length&&<div role="alert" style={{padding:20,margin:16,background:"#fff4da",borderRadius:14}}><strong>智能复核提醒</strong>{result.issues.map((x,i)=><p key={i} style={{overflowWrap:"anywhere",marginTop:8}}>{x}</p>)}</div>}{stale?<section role="alert" style={{margin:"16px 24px",padding:20,background:"#fff6df",borderRadius:14}}>
           <strong>旧草稿尚未更新</strong>
           <p>{result.pendingOCR?"已保存校对后的 Markdown。":"图片文字与旧草稿尚未核对。"}重新解析成功后才会替换旧条目，请先自行备份需要保留的修改。</p>
           <button disabled={busy} style={{color:"#065dcc"}} onClick={()=>{reviewPage.current.close();inspect()}}>核对文字并重新解析 ›</button>

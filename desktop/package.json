@@ -4,7 +4,7 @@
     "electron-builder": "^26.18.0"
   },
   "name": "tss-contest",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "productName": "TSS",
   "main": "main.cjs",
   "author": "TSS",
@@ -39,7 +39,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "tss.ico",
-      "uninstallerIcon": "tss.ico"
+      "uninstallerIcon": "tss.ico",
+      "include": "guide.nsh"
     },
     "afterPack": "./icon.cjs",
     "compression": "store",
